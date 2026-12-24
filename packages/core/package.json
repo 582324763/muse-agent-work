@@ -1,0 +1,33 @@
+{
+  "name": "@lumora/core",
+  "version": "0.1.0-contract-v1",
+  "private": true,
+  "description": "Lumora domain contracts v1 (T005): types, zod schemas, error codes, state machine, pure rules and ports",
+  "type": "module",
+  "exports": {
+    "./contracts": {
+      "types": "./src/contracts/index.ts",
+      "default": "./src/contracts/index.ts"
+    },
+    "./fixtures": {
+      "types": "./src/contracts/fixtures/index.ts",
+      "default": "./src/contracts/fixtures/index.ts"
+    },
+    "./server": {
+      "types": "./src/server/index.ts",
+      "default": "./src/server/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "3.24.1"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3",
+    "vitest": "2.1.9"
+  }
+}
