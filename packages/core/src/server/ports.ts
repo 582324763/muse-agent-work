@@ -89,7 +89,7 @@ export interface CartPort {
   removeItem(cartTokenHash: string, variantId: string): Promise<Cart>;
   /**
    * Coupon quota concurrency: reserve inside UnitOfWork with an atomic conditional update
-   * `reservedCount + usedCount < usageLimit` (one coupon per order, no stacking per C-06 draft);
+   * `reservedCount + usedCount < usageLimit` (one coupon per order, no stacking per C-06 frozen rule);
    * a losing concurrent request returns COUPON_USAGE_LIMIT_REACHED, never over-reserves.
    */
   applyCoupon(cartTokenHash: string, input: ApplyCouponInput): Promise<Cart>;
@@ -282,21 +282,11 @@ export interface ShippingRateConfigReader {
 }
 
 /**
- * Pending Codex decisions that affect contract placeholders (see docs/architecture-draft.md §7).
- * C-03 (W4 Admin reuses W2 core services and W3 R2 adapter) is already reflected in the
- * AdminPort/CatalogPort/CartPort doc comments; C-12 (analytics scripts / Cookie consent)
- * is W5 scope and out of core scope, so neither gets a placeholder entry here.
+ * Contract v1 decision notes (ADR §5.4, §5.6.3, §5.7.3).
+ * C-03 is excluded from the contract v1 freeze release scope and subject to separate
+ * adjudication; T308 upload permission is not released by this freeze. C-12 is W5 scope
+ * and out of core scope. C-06: one coupon per order, no stacking; MVP refunds are manual
+ * in Stripe Dashboard only, backend has no fund-call API and records Webhook/reconciliation
+ * and audit only, without automatic inventory restock. C-07/C-10/C-11 are recorded in
+ * identity.ts; C-09 is recorded in common.ts and endpoints.ts.
  */
-export const CONTRACT_PLACEHOLDERS = {
-  C_01: "packages/core/src/order-state/** owned by W2 unless Codex grants an explicit exception list",
-  C_02: "API_VERSION_PREFIX='' and /health excluded from core (W5+Codex)",
-  C_04: "TaxMode manual|stripe_tax; two-layer config schemas defined, active mode per environment pending Codex",
-  C_05: "reserve->commit->release and 30min expiry; scheduler implementation pending Codex",
-  C_06: "one coupon per order, no stacking; refund initiation: Stripe Dashboard recommended by ADR draft vs Admin API option — pending Codex (C-06)",
-  C_07: "AdminRole matrix & Auth.js session strategy pending Codex",
-  C_08: "ExchangeRate versioned USD->EUR/GBP display-only table; display rate source pending Codex",
-  C_09: "guestToken / checkout result authorization placeholder pending Codex",
-  C_10: "EmailOutbox & idempotency/webhook tables pending Codex approval",
-  C_11: "admin cookie domain & migration executor pending Codex",
-  C_13: "contract v1 freeze pending Codex final approval"
-} as const;

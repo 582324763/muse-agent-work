@@ -156,9 +156,9 @@ export const PositiveQuantitySchema = z.number().int().min(1).max(99);
 export const NonNegativeIntSchema = z.number().int().nonnegative();
 
 /**
- * API version prefix (ADR §5.4, C-09 pending Codex decision).
- * Fixed placeholder: "" (matches design.md and ADR §5.4 paths).
- * If Codex decides "/api/v1", change this single constant and the endpoint registry.
+ * API version prefix (ADR §5.4, C-09 decision frozen).
+ * API_VERSION_PREFIX = "" is frozen: all endpoints use unprefixed /api/... paths
+ * matching design.md and ADR §5.4; no "/api/v1" migration in contract v1.
  */
 export const API_VERSION_PREFIX = "" as const;
 

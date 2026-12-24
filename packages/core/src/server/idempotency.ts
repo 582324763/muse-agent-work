@@ -1,4 +1,4 @@
-import { IDEMPOTENCY_LEASE_SECONDS, IDEMPOTENCY_TTL_SECONDS } from "../contracts/common.js";
+import { IDEMPOTENCY_LEASE_SECONDS } from "../contracts/common.js";
 import {
   IdempotencyKeySchema,
   type IdempotencyRecord,
@@ -92,16 +92,14 @@ function plusSeconds(iso: string, seconds: number): string {
  * Pure idempotency decision for a single (scopeType, scopeId, method, normalizedRoute, key).
  * The atomic INSERT of the `processing` record under the composite unique constraint is the
  * concurrency winner; this function defines replay/conflict/in-progress/TTL semantics.
- * ttlSeconds is kept for positional API compatibility; expiry is read from the record's expiresAt.
+ * TTL is expressed solely by the record's expiresAt; lease duration is controlled by leaseSeconds.
  */
 export function decideIdempotency(
   existing: IdempotencyRecord | null,
   requestHash: string,
   now: string,
-  leaseSeconds: number = IDEMPOTENCY_LEASE_SECONDS,
-  ttlSeconds: number = IDEMPOTENCY_TTL_SECONDS
+  leaseSeconds: number = IDEMPOTENCY_LEASE_SECONDS
 ): IdempotencyAction {
-  void ttlSeconds;
   if (!existing) return { action: "execute" };
   if (existing.requestHash !== requestHash) return { action: "conflict" };
 

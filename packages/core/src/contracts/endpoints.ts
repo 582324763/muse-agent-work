@@ -85,7 +85,7 @@ export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
 export interface EndpointContract<Req extends z.ZodTypeAny, Res extends z.ZodTypeAny> {
   readonly method: HttpMethod;
-  /** Path relative to API_VERSION_PREFIX (currently ""; C-09 pending Codex decision). */
+  /** Path relative to API_VERSION_PREFIX (frozen "" per C-09; unprefixed /api/...). */
   readonly path: string;
   readonly owner: EndpointOwner;
   readonly auth: AuthMode;
@@ -275,7 +275,7 @@ export const POST_CART_COUPON = defineEndpoint({
     "COUPON_NOT_APPLICABLE",
     "COUPON_USAGE_LIMIT_REACHED"
   ] as const,
-  notes: "One coupon per order, no stacking (C-06 pending); transactional validation."
+  notes: "One coupon per order, no stacking (C-06 frozen rule); transactional validation."
 });
 
 export const DELETE_CART_COUPON = defineEndpoint({
@@ -331,14 +331,12 @@ export const POST_CART_QUOTE = defineEndpoint({
 // Checkout & Webhook (W3 routes; schemas owned by W2/T005)
 // ---------------------------------------------------------------------------
 
-/** Client submits contact/address/shipping choice only; no monetary or currency fields. */
+/** Client submits contact/address/shipping choice only; no monetary, currency or guest token fields. */
 export const CheckoutSessionRequestSchema = z
   .object({
     email: ContactEmailSchema,
     address: OrderAddressSchema,
-    shippingMethodCode: z.string().min(1).max(64),
-    /** Guest authorization token placeholder (C-09 pending Codex); never an email/password. */
-    guestToken: z.string().min(16).max(128).optional()
+    shippingMethodCode: z.string().min(1).max(64)
   })
   .strict();
 export type CheckoutSessionRequest = z.infer<typeof CheckoutSessionRequestSchema>;
@@ -379,11 +377,10 @@ export const POST_CHECKOUT_SESSION = defineEndpoint({
     "Core freezes USD OrderPriceSnapshot before Session creation; W3 route only. Idempotency-Key mandatory."
 });
 
+/** Only orderId in query; guest_token auth is supplied via a signed HttpOnly/Secure/SameSite host-only cookie (C-09 frozen). */
 export const CheckoutResultQuerySchema = z
   .object({
-    orderId: OpaqueIdSchema,
-    /** Guest token / signed cookie placeholder (C-09 pending Codex). */
-    guestToken: z.string().min(16).max(128)
+    orderId: OpaqueIdSchema
   })
   .strict();
 export type CheckoutResultQuery = z.infer<typeof CheckoutResultQuerySchema>;
@@ -403,7 +400,8 @@ export const GET_CHECKOUT_RESULT = defineEndpoint({
     "FORBIDDEN",
     "NOT_FOUND"
   ] as const,
-  notes: "Read-only minimal DTO; payment status driven solely by Webhook; C-09 guest auth pending."
+  notes:
+    "Read-only minimal DTO; auth guest_token from signed HttpOnly/Secure/SameSite host-only cookie (never body/query); payment status driven solely by Webhook (C-09 frozen)."
 });
 
 export const POST_WEBHOOK_STRIPE = defineEndpoint({
@@ -697,7 +695,7 @@ export const POST_ADMIN_RECONCILIATION_RESOLVE = defineEndpoint({
   response: ApiSuccessSchema(PaymentReconciliationCaseSchema),
   errorCodes: [...ADMIN_WRITE_ERRORS, "NOT_FOUND", "ORDER_STATE_CONFLICT"] as const,
   notes:
-    "Manual closure after offline refund/review; audit required; C-06 refund initiation pending."
+    "MVP refunds are manual in Stripe Dashboard only; backend has no fund-call API and records Webhook/reconciliation plus audit only, never auto-restocking inventory (C-06 frozen). Manual closure after offline refund/review; audit required."
 });
 
 export const GET_ADMIN_COUPONS = defineEndpoint({

@@ -9,18 +9,20 @@ import {
 
 /**
  * Admin identity, audit, notification outbox, idempotency and dashboard contracts
- * (ADR §5.2, §5.4, §5.6.3, C-07/C-10/C-11 pending Codex).
+ * (ADR §5.2, §5.4, §5.6.3; C-07/C-10/C-11 decisions recorded).
+ * C-11 technical approach is fixed; only launch parameters (cookie domain, migration executor)
+ * are deferred to deployment.
  */
 
 export const AdminRoleSchema = z.enum(["read_only", "operator", "admin"]);
 export type AdminRole = z.infer<typeof AdminRoleSchema>;
 
-/** Auth.js version and JWT vs DB session strategy are pending Codex C-07. */
+/** C-07 frozen: encrypted JWT cookie via Auth.js, Argon2id hashes, short-lived sessions, per-request account re-check. */
 export const AdminUserSchema = z
   .object({
     id: OpaqueIdSchema,
     login: z.string().trim().toLowerCase().email().max(254),
-    /** Never returned to clients; placeholder for strong adaptive hash (Argon2id preferred). */
+    /** Never returned to clients; C-07 frozen: strong adaptive Argon2id hash. */
     passwordHash: z.string().min(1).max(300),
     role: AdminRoleSchema,
     enabled: z.boolean(),
@@ -73,7 +75,7 @@ export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;
 export const EmailOutboxStatusSchema = z.enum(["pending", "sent", "failed", "canceled"]);
 export type EmailOutboxStatus = z.infer<typeof EmailOutboxStatusSchema>;
 
-/** (template, orderId, eventKey) / dedupeKey unique; prevents duplicate mail on Webhook replay. */
+/** dedupeKey unique; prevents duplicate mail on Webhook replay (C-10 transactional outbox). */
 export const EmailOutboxSchema = z
   .object({
     id: OpaqueIdSchema,
@@ -154,12 +156,10 @@ export const DashboardSummarySchema = z
 export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
 
 /**
- * ADR §5.2 `AdminSession` (DB session) is intentionally left as a placeholder:
- * JWT vs DB session, RBAC matrix and MFA are pending Codex C-07. Add
- * `AdminSessionSchema` only after C-07 is decided (see CONTRACT_PLACEHOLDERS.C_07).
+ * C-07 frozen: no separate `AdminSession` DB session/schema; admin sessions are carried by
+ * W4/Auth.js encrypted JWT cookies with short lifetime and per-request account lookup.
  */
 /**
- * ADR §5.2 `NotificationLog` is intentionally left as a placeholder:
- * outbox/notification table scope and retry policy are pending Codex C-10;
- * `EmailOutboxSchema` above covers the outbox DTO (see CONTRACT_PLACEHOLDERS.C_10).
+ * C-10 frozen: no separate `NotificationLog` DTO; notifications are carried by
+ * `EmailOutboxSchema` above (transactional outbox, `dedupeKey` unique only).
  */

@@ -94,12 +94,19 @@ describe("Idempotency-Key contract", () => {
     }
   });
 
-  it("allows lease takeover after 60s and TTL expiry after 24h, relying on business unique constraints", () => {
+  it("allows lease takeover after 60s and TTL expiry from record.expiresAt, relying on business unique constraints", () => {
     expect(decideIdempotency(processingRecord, HASH, "2026-12-24T00:02:00.000Z").action).toBe(
       "expired_retry"
     );
     expect(
       decideIdempotency(IdempotencyRecordFixture, HASH, "2026-12-25T00:00:00.000Z").action
+    ).toBe("expired_retry");
+    expect(
+      decideIdempotency(
+        { ...IdempotencyRecordFixture, expiresAt: "2026-12-24T00:05:00.000Z" },
+        HASH,
+        "2026-12-24T00:06:00.000Z"
+      ).action
     ).toBe("expired_retry");
   });
 });

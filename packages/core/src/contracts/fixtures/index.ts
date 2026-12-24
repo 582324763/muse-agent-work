@@ -400,7 +400,7 @@ export const OrderFixture: Order = {
     refundedAmountMinor: 0,
     currency: "USD"
   },
-  guestTokenHash: "synthetic-guest-token-hash-placeholder",
+  guestTokenHash: "synthetic-guest-token-hash-8f3c2a19",
   createdAt: T0,
   expiresAt: T2,
   paidAt: null,

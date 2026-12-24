@@ -202,9 +202,6 @@ export function buildStripeTaxQuote(
   ) {
     throw new ContractRuleError("CURRENCY_UNSUPPORTED", "Authoritative tax estimate must be USD");
   }
-  if (typeof estimate.taxAmountMinor === "number" && estimate.taxAmountMinor < 0) {
-    throw new ContractRuleError("BAD_REQUEST", "taxAmountMinor must be nonnegative");
-  }
   const parsedRequest = TaxEstimateRequestSchema.safeParse(request);
   if (!parsedRequest.success) {
     throw new ContractRuleError("BAD_REQUEST", "Invalid tax estimate request");

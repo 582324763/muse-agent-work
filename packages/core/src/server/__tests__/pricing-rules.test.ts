@@ -292,6 +292,15 @@ describe("stripe_tax freeze, single mode and tax equality gate", () => {
   };
 
   it("freezes a stripe_tax quote before Session creation and reconciles tax/ref/currency differences", () => {
+    const expectTaxQuoteError = (fn: () => unknown, code: string): void => {
+      try {
+        fn();
+        throw new Error(`Expected ContractRuleError(${code}) but no error was thrown`);
+      } catch (err) {
+        expect(err).toBeInstanceOf(ContractRuleError);
+        expect((err as ContractRuleError).code).toBe(code);
+      }
+    };
     const taxQuote = stripePriceQuote.taxQuote;
     expect(Object.isFrozen(taxQuote)).toBe(true);
     expect(taxQuote).toEqual({
@@ -304,20 +313,37 @@ describe("stripe_tax freeze, single mode and tax equality gate", () => {
       taxCalculationRef: estimate.taxCalculationRef,
       configVersion: "pcv-stripe-1"
     });
-    expect(() =>
-      buildStripeTaxQuote({ ...estimate, currency: "EUR" } as unknown as TaxEstimateResult, request)
-    ).toThrow("CURRENCY_UNSUPPORTED");
-    expect(() =>
-      buildStripeTaxQuote(estimate, {
-        ...request,
-        currency: "EUR"
-      } as unknown as TaxEstimateRequest)
-    ).toThrow("CURRENCY_UNSUPPORTED");
-    expect(() => buildStripeTaxQuote({ ...estimate, taxBaseMinor: 2400 }, request)).toThrow(
+    expectTaxQuoteError(
+      () =>
+        buildStripeTaxQuote(
+          { ...estimate, currency: "EUR" } as unknown as TaxEstimateResult,
+          request
+        ),
+      "CURRENCY_UNSUPPORTED"
+    );
+    expectTaxQuoteError(
+      () =>
+        buildStripeTaxQuote(estimate, {
+          ...request,
+          currency: "EUR"
+        } as unknown as TaxEstimateRequest),
+      "CURRENCY_UNSUPPORTED"
+    );
+    expectTaxQuoteError(
+      () =>
+        buildStripeTaxQuote(estimate, {
+          ...request,
+          subtotalMinor: -1
+        } as unknown as TaxEstimateRequest),
+      "BAD_REQUEST"
+    );
+    expectTaxQuoteError(
+      () => buildStripeTaxQuote({ ...estimate, taxBaseMinor: 2400 }, request),
       "TAX_CONFIG_UNAVAILABLE"
     );
-    expect(() => buildStripeTaxQuote({ ...estimate, taxAmountMinor: -1 }, request)).toThrow(
-      "BAD_REQUEST"
+    expectTaxQuoteError(
+      () => buildStripeTaxQuote({ ...estimate, taxAmountMinor: -1 }, request),
+      "TAX_CONFIG_UNAVAILABLE"
     );
 
     expect(PriceQuoteSchema.safeParse(stripePriceQuote).success).toBe(true);
