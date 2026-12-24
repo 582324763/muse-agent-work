@@ -1,8 +1,8 @@
 {
   "name": "@lumora/core",
-  "version": "0.1.0-contract-v1",
+  "version": "0.2.0-contract-v2",
   "private": true,
-  "description": "Lumora domain contracts v1 (T005): types, zod schemas, error codes, state machine, pure rules and ports",
+  "description": "Lumora domain contracts v2 (T005): types, zod schemas, error codes, state machine, pure rules, contract-v2 discount allocation and ports",
   "type": "module",
   "exports": {
     "./contracts": {

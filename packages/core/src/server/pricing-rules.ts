@@ -7,6 +7,7 @@ import {
   TAX_BASE_GOODS_BASIS,
   PriceQuoteSchema,
   TaxEstimateRequestSchema,
+  TaxEstimateRequestV2Schema,
   TaxEstimateResultSchema,
   TaxQuoteSchema,
   type PriceQuote,
@@ -15,6 +16,7 @@ import {
   type ShippingRule,
   type ShippingZone,
   type TaxEstimateRequest,
+  type TaxEstimateRequestV2,
   type TaxEstimateResult,
   type TaxQuote,
   type TaxRateRule,
@@ -187,30 +189,28 @@ export function evaluateManualTax(input: ManualTaxEvaluationInput): TaxQuote {
   };
 }
 
+interface StripeTaxQuoteBase {
+  currency: string;
+  subtotalMinor: number;
+  discountMinor: number;
+  shippingMinor: number;
+  pricingConfigVersion: string;
+}
+
 /**
- * Freeze a `stripe_tax` TaxQuote from the external TaxEstimateProvider result BEFORE
- * Checkout Session creation (ADR §5.6.1, §5.7.2, §5.7.5). Core fixes the USD tax base
- * as post-discount merchandise subtotal + shipping; no manual tax rate is combined.
+ * Single core freeze logic shared by v1 and v2 tax estimate requests; no second rounding rule.
+ * Currency precheck stays at both public entries (string-only for frozen v1 compatibility);
+ * this helper must let TaxEstimateResultSchema map missing/non-string currency to
+ * TAX_CONFIG_UNAVAILABLE.
  */
-export function buildStripeTaxQuote(
+function freezeStripeTaxQuoteFromValidatedBase(
   estimate: TaxEstimateResult,
-  request: TaxEstimateRequest
+  req: StripeTaxQuoteBase
 ): TaxQuote {
-  if (
-    (typeof request.currency === "string" && request.currency !== "USD") ||
-    (typeof estimate.currency === "string" && estimate.currency !== "USD")
-  ) {
-    throw new ContractRuleError("CURRENCY_UNSUPPORTED", "Authoritative tax estimate must be USD");
-  }
-  const parsedRequest = TaxEstimateRequestSchema.safeParse(request);
-  if (!parsedRequest.success) {
-    throw new ContractRuleError("BAD_REQUEST", "Invalid tax estimate request");
-  }
   const parsedEstimate = TaxEstimateResultSchema.safeParse(estimate);
   if (!parsedEstimate.success) {
     throw new ContractRuleError("TAX_CONFIG_UNAVAILABLE", "Invalid external tax estimate result");
   }
-  const req = parsedRequest.data;
   const est = parsedEstimate.data;
   const expectedBaseMinor = Math.max(0, req.subtotalMinor - req.discountMinor) + req.shippingMinor;
   if (!Number.isSafeInteger(expectedBaseMinor) || est.taxBaseMinor !== expectedBaseMinor) {
@@ -231,6 +231,51 @@ export function buildStripeTaxQuote(
       configVersion: req.pricingConfigVersion
     })
   );
+}
+
+/**
+ * Freeze a `stripe_tax` TaxQuote from the external TaxEstimateProvider result BEFORE
+ * Checkout Session creation (ADR §5.6.1, §5.7.2, §5.7.5). Core fixes the USD tax base
+ * as post-discount merchandise subtotal + shipping; no manual tax rate is combined.
+ * Accepts ONLY frozen v1 requests; a contract-v2 request is rejected (BAD_REQUEST).
+ */
+export function buildStripeTaxQuote(
+  estimate: TaxEstimateResult,
+  request: TaxEstimateRequest
+): TaxQuote {
+  if (
+    (typeof request.currency === "string" && request.currency !== "USD") ||
+    (typeof estimate.currency === "string" && estimate.currency !== "USD")
+  ) {
+    throw new ContractRuleError("CURRENCY_UNSUPPORTED", "Authoritative tax estimate must be USD");
+  }
+  const parsedRequest = TaxEstimateRequestSchema.safeParse(request);
+  if (!parsedRequest.success) {
+    throw new ContractRuleError("BAD_REQUEST", "Invalid tax estimate request");
+  }
+  return freezeStripeTaxQuoteFromValidatedBase(estimate, parsedRequest.data);
+}
+
+/**
+ * Contract v2 entry: validates the core-generated per-line allocation (including
+ * sum(A_i)=D and sum(N_i)=subtotal-D) before freezing the same authoritative TaxQuote.
+ * Manual tax authority (`evaluateManualTax` + `roundBp`) is unchanged.
+ */
+export function buildStripeTaxQuoteV2(
+  estimate: TaxEstimateResult,
+  request: TaxEstimateRequestV2
+): TaxQuote {
+  if (
+    (typeof request.currency === "string" && request.currency !== "USD") ||
+    (typeof estimate.currency === "string" && estimate.currency !== "USD")
+  ) {
+    throw new ContractRuleError("CURRENCY_UNSUPPORTED", "Authoritative tax estimate must be USD");
+  }
+  const parsedRequest = TaxEstimateRequestV2Schema.safeParse(request);
+  if (!parsedRequest.success) {
+    throw new ContractRuleError("BAD_REQUEST", "Invalid contract-v2 tax estimate request");
+  }
+  return freezeStripeTaxQuoteFromValidatedBase(estimate, parsedRequest.data);
 }
 
 /** Config-level mutual exclusion: one authoritative tax mode per environment (ADR §5.6.1, C-04). */
@@ -296,7 +341,11 @@ export function assertPricingFormula(values: {
  * Must be called BEFORE creating the Checkout Session (ADR §2.4, §5.6.1, §5.6.2).
  */
 export function freezeOrderPriceSnapshot(quote: PriceQuote, frozenAt: IsoUtc): OrderPriceSnapshot {
-  const parsed = PriceQuoteSchema.parse(quote);
+  const parsedQuote = PriceQuoteSchema.safeParse(quote);
+  if (!parsedQuote.success) {
+    throw new ContractRuleError("BAD_REQUEST", "Invalid price quote");
+  }
+  const parsed = parsedQuote.data;
   assertPricingFormula({
     subtotalMinor: parsed.subtotal.amountMinor,
     discountMinor: parsed.discountTotal.amountMinor,
@@ -305,27 +354,29 @@ export function freezeOrderPriceSnapshot(quote: PriceQuote, frozenAt: IsoUtc): O
     totalMinor: parsed.total.amountMinor,
     currency: parsed.currency
   });
-  // PriceQuoteSchema.parse above enforces taxQuote.taxMode === pricingConfigVersion.taxMode
+  // PriceQuoteSchema validation above enforces taxQuote.taxMode === pricingConfigVersion.taxMode
   // and TaxQuoteSchema enforces stripe_tax<->taxCalculationRef; validate the produced
   // snapshot against OrderPriceSnapshotSchema as well so no contradictory config can freeze.
-  return Object.freeze(
-    OrderPriceSnapshotSchema.parse({
-      snapshotVersion: 1 as const,
-      currency: "USD" as const,
-      subtotal: { ...parsed.subtotal },
-      discountTotal: { ...parsed.discountTotal },
-      shippingTotal: { ...parsed.shippingTotal },
-      taxTotal: { ...parsed.taxTotal },
-      total: { ...parsed.total },
-      taxMode: parsed.taxQuote.taxMode,
-      pricingConfigVersion: parsed.pricingConfigVersion,
-      shippingZoneId: parsed.shippingOption.zoneId,
-      shippingRuleId: parsed.shippingOption.ruleId,
-      taxRuleId: parsed.taxQuote.taxRuleId,
-      taxCalculationRef: parsed.taxQuote.taxCalculationRef,
-      frozenAt
-    })
-  );
+  const parsedSnapshot = OrderPriceSnapshotSchema.safeParse({
+    snapshotVersion: 1 as const,
+    currency: "USD" as const,
+    subtotal: { ...parsed.subtotal },
+    discountTotal: { ...parsed.discountTotal },
+    shippingTotal: { ...parsed.shippingTotal },
+    taxTotal: { ...parsed.taxTotal },
+    total: { ...parsed.total },
+    taxMode: parsed.taxQuote.taxMode,
+    pricingConfigVersion: parsed.pricingConfigVersion,
+    shippingZoneId: parsed.shippingOption.zoneId,
+    shippingRuleId: parsed.shippingOption.ruleId,
+    taxRuleId: parsed.taxQuote.taxRuleId,
+    taxCalculationRef: parsed.taxQuote.taxCalculationRef,
+    frozenAt
+  });
+  if (!parsedSnapshot.success) {
+    throw new ContractRuleError("BAD_REQUEST", "Invalid order price snapshot");
+  }
+  return Object.freeze(parsedSnapshot.data);
 }
 
 export interface ExternalPaymentFacts {

@@ -401,6 +401,48 @@ describe("stripe_tax freeze, single mode and tax equality gate", () => {
     expect(snapshot.taxCalculationRef).toBe(estimate.taxCalculationRef);
   });
 
+  it("preserves v1 currency error codes for non-USD and malformed estimate currency", () => {
+    const expectTaxQuoteError = (fn: () => unknown, code: string): void => {
+      try {
+        fn();
+        throw new Error(`Expected ContractRuleError(${code}) but no error was thrown`);
+      } catch (err) {
+        expect(err).toBeInstanceOf(ContractRuleError);
+        expect((err as ContractRuleError).code).toBe(code);
+      }
+    };
+    expectTaxQuoteError(
+      () =>
+        buildStripeTaxQuote(
+          { ...estimate, currency: "EUR" } as unknown as TaxEstimateResult,
+          request
+        ),
+      "CURRENCY_UNSUPPORTED"
+    );
+    expectTaxQuoteError(
+      () =>
+        buildStripeTaxQuote(estimate, {
+          ...request,
+          currency: "EUR"
+        } as unknown as TaxEstimateRequest),
+      "CURRENCY_UNSUPPORTED"
+    );
+    const estimateWithoutCurrency: Record<string, unknown> = { ...estimate };
+    delete estimateWithoutCurrency.currency;
+    expectTaxQuoteError(
+      () => buildStripeTaxQuote(estimateWithoutCurrency as unknown as TaxEstimateResult, request),
+      "TAX_CONFIG_UNAVAILABLE"
+    );
+    expectTaxQuoteError(
+      () =>
+        buildStripeTaxQuote(
+          { ...estimate, currency: 840 } as unknown as TaxEstimateResult,
+          request
+        ),
+      "TAX_CONFIG_UNAVAILABLE"
+    );
+  });
+
   it("rejects inconsistent tax mode / taxCalculationRef combinations at the freeze entry", () => {
     // pricingConfigVersion manual + taxQuote stripe_tax
     const manualConfigWithStripeTax = {

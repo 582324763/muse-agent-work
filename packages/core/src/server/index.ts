@@ -5,6 +5,7 @@
 export * from "./rounding.js";
 export * from "./config-interval.js";
 export * from "./pricing-rules.js";
+export * from "./discount-allocation.js";
 export * from "./state-machine.js";
 export * from "./idempotency.js";
 export * from "./ports.js";

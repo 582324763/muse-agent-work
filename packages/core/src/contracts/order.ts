@@ -8,7 +8,13 @@ import {
   SettlementCurrencySchema,
   USStateCodeSchema
 } from "./common.js";
-import { PricingConfigVersionSchema, TaxModeSchema } from "./pricing.js";
+import {
+  ContractVersionV1Schema,
+  ContractVersionV2Schema,
+  DiscountAllocationRuleV2Schema,
+  PricingConfigVersionSchema,
+  TaxModeSchema
+} from "./pricing.js";
 
 /**
  * Order contracts (ADR §5.2, §5.3, §5.6.1).
@@ -47,6 +53,7 @@ export const ContactEmailSchema = z.string().trim().toLowerCase().email().max(25
 
 export const OrderItemSchema = z
   .object({
+    contractVersion: ContractVersionV1Schema,
     variantId: OpaqueIdSchema,
     productId: OpaqueIdSchema,
     sku: z.string().min(1).max(64),
@@ -60,9 +67,68 @@ export const OrderItemSchema = z
   .strict();
 export type OrderItem = z.infer<typeof OrderItemSchema>;
 
+/**
+ * Contract v2 OrderItem allocation fields, generated once by core's discount allocation builder
+ * (server/discount-allocation.ts) and shared with the v2 tax request / Checkout line items.
+ */
+export const OrderItemDiscountAllocationV2Schema = z
+  .object({
+    contractVersion: ContractVersionV2Schema,
+    allocationRuleVersion: DiscountAllocationRuleV2Schema,
+    variantId: OpaqueIdSchema,
+    lineSubtotal: MoneySchema,
+    discountAllocatedMinor: AmountMinorSchema,
+    netLineSubtotal: AmountMinorSchema
+  })
+  .strict()
+  .superRefine((item, ctx) => {
+    if (item.discountAllocatedMinor > item.lineSubtotal.amountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountAllocatedMinor"],
+        message: "discountAllocatedMinor must not exceed lineSubtotal.amountMinor"
+      });
+    }
+    if (item.netLineSubtotal !== item.lineSubtotal.amountMinor - item.discountAllocatedMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["netLineSubtotal"],
+        message: "netLineSubtotal must equal lineSubtotal.amountMinor - discountAllocatedMinor"
+      });
+    }
+  });
+export type OrderItemDiscountAllocationV2 = z.infer<typeof OrderItemDiscountAllocationV2Schema>;
+
+/** Full contract v2 OrderItem; mutually exclusive with frozen v1 OrderItem. */
+export const OrderItemV2Schema = OrderItemSchema.omit({ contractVersion: true })
+  .extend({
+    contractVersion: ContractVersionV2Schema,
+    allocationRuleVersion: DiscountAllocationRuleV2Schema,
+    netLineSubtotal: AmountMinorSchema
+  })
+  .strict()
+  .superRefine((item, ctx) => {
+    if (item.discountAllocatedMinor > item.lineSubtotal.amountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountAllocatedMinor"],
+        message: "discountAllocatedMinor must not exceed lineSubtotal.amountMinor"
+      });
+    }
+    if (item.netLineSubtotal !== item.lineSubtotal.amountMinor - item.discountAllocatedMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["netLineSubtotal"],
+        message: "netLineSubtotal must equal lineSubtotal.amountMinor - discountAllocatedMinor"
+      });
+    }
+  });
+export type OrderItemV2 = z.infer<typeof OrderItemV2Schema>;
+
 /** Immutable monetary snapshot: single authoritative source for Webhook equality checks. */
 export const OrderPriceSnapshotSchema = z
   .object({
+    contractVersion: ContractVersionV1Schema,
     snapshotVersion: z.literal(1),
     currency: SettlementCurrencySchema,
     subtotal: MoneySchema,
@@ -162,6 +228,7 @@ export type OrderEvent = z.infer<typeof OrderEventSchema>;
 /** Server-side full order aggregate (PII included; only for authorized admin/server use). */
 export const OrderSchema = z
   .object({
+    contractVersion: ContractVersionV1Schema,
     id: OpaqueIdSchema,
     orderNumber: z.string().min(1).max(40),
     status: OrderStatusSchema,
@@ -181,6 +248,42 @@ export const OrderSchema = z
   })
   .strict();
 export type Order = z.infer<typeof OrderSchema>;
+
+/** Contract v2 order aggregate: v2 line allocations must reconcile with the frozen snapshot. */
+export const OrderV2Schema = OrderSchema.omit({ contractVersion: true, items: true })
+  .extend({
+    contractVersion: ContractVersionV2Schema,
+    allocationRuleVersion: DiscountAllocationRuleV2Schema,
+    items: z.array(OrderItemV2Schema).min(1)
+  })
+  .strict()
+  .superRefine((order, ctx) => {
+    const subtotal = order.items.reduce((sum, item) => sum + item.lineSubtotal.amountMinor, 0);
+    const allocated = order.items.reduce((sum, item) => sum + item.discountAllocatedMinor, 0);
+    const net = order.items.reduce((sum, item) => sum + item.netLineSubtotal, 0);
+    if (subtotal !== order.priceSnapshot.subtotal.amountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["items"],
+        message: "sum(item.lineSubtotal) must equal priceSnapshot.subtotal"
+      });
+    }
+    if (allocated !== order.priceSnapshot.discountTotal.amountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["items"],
+        message: "sum(item.discountAllocatedMinor) must equal priceSnapshot.discountTotal"
+      });
+    }
+    if (net !== subtotal - allocated) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["items"],
+        message: "sum(item.netLineSubtotal) must equal subtotal - discountTotal"
+      });
+    }
+  });
+export type OrderV2 = z.infer<typeof OrderV2Schema>;
 
 /** Minimal checkout result DTO (C-09: guest token authorization, no address PII echo). */
 export const CheckoutResultOrderSchema = z
