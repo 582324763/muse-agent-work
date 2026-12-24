@@ -35,7 +35,7 @@ import {
 
 describe("T005 contract registry & fixtures", () => {
   it("validates every co-located fixture against its zod schema", () => {
-    expect(validateAllFixtures()).toEqual({ ok: true, count: 39 });
+    expect(validateAllFixtures()).toEqual({ ok: true, count: 43 });
   });
 
   it("maps every ErrorCode to a fixed HTTP status and safe default message", () => {

@@ -25,6 +25,25 @@ export type TaxMode = z.infer<typeof TaxModeSchema>;
 export const FREE_SHIPPING_BASIS = "post_discount_merchandise_subtotal" as const;
 export const TAX_BASE_GOODS_BASIS = "post_discount_merchandise_subtotal" as const;
 
+/**
+ * Contract v2 discriminator (Codex ruling e090345b, 2026-12-24).
+ * Fixed in core so v1 and v2 never mix:
+ * - frozen v1 line-level schemas carry `contractVersion?: "contract-v1"` and reject `"contract-v2"`;
+ * - v2 schemas require `contractVersion: "contract-v2"` and `allocationRuleVersion:
+ *   "hamilton-largest-remainder-bigint"` plus core-generated per-line fields.
+ * The two directions are inexpressible at compile time (literal types) and under `.strict()`
+ * zod parsing. This does NOT alter frozen v1 runtime semantics for discount > 0.
+ */
+export const CONTRACT_VERSION_V1 = "contract-v1" as const;
+export const CONTRACT_VERSION_V2 = "contract-v2" as const;
+export const DISCOUNT_ALLOCATION_RULE_V2 = "hamilton-largest-remainder-bigint" as const;
+export const ContractVersionV1Schema = z.literal(CONTRACT_VERSION_V1).optional();
+export const ContractVersionV2Schema = z.literal(CONTRACT_VERSION_V2);
+export const DiscountAllocationRuleV2Schema = z.literal(DISCOUNT_ALLOCATION_RULE_V2);
+export type ContractVersionV1 = z.infer<typeof ContractVersionV1Schema>;
+export type ContractVersionV2 = z.infer<typeof ContractVersionV2Schema>;
+export type DiscountAllocationRuleV2 = z.infer<typeof DiscountAllocationRuleV2Schema>;
+
 const ShippingZoneBaseSchema = z
   .object({
     id: OpaqueIdSchema,
@@ -193,6 +212,7 @@ export type QuoteLine = z.infer<typeof QuoteLineSchema>;
 /** Server-authoritative, immutable-once-frozen quote; never derived from client input. */
 export const PriceQuoteSchema = z
   .object({
+    contractVersion: ContractVersionV1Schema,
     quoteId: OpaqueIdSchema,
     currency: SettlementCurrencySchema,
     lines: z.array(QuoteLineSchema).min(1),
@@ -234,9 +254,10 @@ export const PriceQuoteSchema = z
   });
 export type PriceQuote = z.infer<typeof PriceQuoteSchema>;
 
-/** Input to the external tax estimate port; core fixes the monetary base. */
+/** Input to the frozen v1 external tax estimate port; core fixes the monetary base. */
 export const TaxEstimateRequestSchema = z
   .object({
+    contractVersion: ContractVersionV1Schema,
     currency: SettlementCurrencySchema,
     destination: ShippingDestinationSchema,
     lines: z.array(QuoteLineSchema).min(1),
@@ -247,6 +268,150 @@ export const TaxEstimateRequestSchema = z
   })
   .strict();
 export type TaxEstimateRequest = z.infer<typeof TaxEstimateRequestSchema>;
+
+/**
+ * One frozen line of contract v2 discount allocation; all amounts are USD minor units (cents).
+ * `netLineSubtotal` = `lineSubtotalMinor - discountAllocatedMinor`, produced only by core's
+ * single Hamilton allocator (server/discount-allocation.ts); never assembled by callers.
+ */
+export const DiscountAllocatedLineV2Schema = z
+  .object({
+    lineIndex: z.number().int().nonnegative(),
+    variantId: OpaqueIdSchema,
+    lineSubtotalMinor: AmountMinorSchema,
+    discountAllocatedMinor: AmountMinorSchema,
+    netLineSubtotal: AmountMinorSchema,
+    participating: z.boolean(),
+    allocationRuleVersion: DiscountAllocationRuleV2Schema
+  })
+  .strict()
+  .superRefine((line, ctx) => {
+    if (line.discountAllocatedMinor > line.lineSubtotalMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountAllocatedMinor"],
+        message: "discountAllocatedMinor must not exceed lineSubtotalMinor"
+      });
+    }
+    if (line.netLineSubtotal !== line.lineSubtotalMinor - line.discountAllocatedMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["netLineSubtotal"],
+        message: "netLineSubtotal must equal lineSubtotalMinor - discountAllocatedMinor"
+      });
+    }
+    if (!line.participating && line.discountAllocatedMinor !== 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["participating"],
+        message: "non-participating lines must have discountAllocatedMinor = 0"
+      });
+    }
+  });
+export type DiscountAllocatedLineV2 = z.infer<typeof DiscountAllocatedLineV2Schema>;
+
+/**
+ * Contract v2 tax estimate request: carries the same core-generated per-line allocation that
+ * feeds OrderItem.discountAllocatedMinor and Checkout line items. `DiscountAllocatedLineV2Schema`
+ * carries `allocationRuleVersion`, so v2 requests are rejectable by the frozen v1 schema.
+ */
+export const TaxEstimateRequestV2Schema = z
+  .object({
+    contractVersion: ContractVersionV2Schema,
+    allocationRuleVersion: DiscountAllocationRuleV2Schema,
+    currency: SettlementCurrencySchema,
+    destination: ShippingDestinationSchema,
+    lines: z.array(DiscountAllocatedLineV2Schema).min(1),
+    subtotalMinor: AmountMinorSchema,
+    discountMinor: AmountMinorSchema,
+    shippingMinor: AmountMinorSchema,
+    pricingConfigVersion: z.string().min(1).max(64)
+  })
+  .strict()
+  .superRefine((req, ctx) => {
+    let subtotal = 0;
+    let allocated = 0;
+    let net = 0;
+    req.lines.forEach((line, index) => {
+      subtotal += line.lineSubtotalMinor;
+      allocated += line.discountAllocatedMinor;
+      net += line.netLineSubtotal;
+      if (line.lineIndex !== index) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["lines", index, "lineIndex"],
+          message: "lineIndex must match the original line order"
+        });
+      }
+    });
+    if (subtotal !== req.subtotalMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["subtotalMinor"],
+        message: "sum(lineSubtotalMinor) must equal subtotalMinor"
+      });
+    }
+    if (allocated !== req.discountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountMinor"],
+        message: "sum(discountAllocatedMinor) must equal discountMinor"
+      });
+    }
+    if (req.discountMinor > req.subtotalMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountMinor"],
+        message: "discountMinor must not exceed merchandise subtotalMinor"
+      });
+    }
+    if (net !== req.subtotalMinor - req.discountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["lines"],
+        message: "sum(netLineSubtotal) must equal subtotalMinor - discountMinor"
+      });
+    }
+    const variantIds = req.lines.map((line) => line.variantId);
+    if (new Set(variantIds).size !== variantIds.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["lines"],
+        message: "variantId must be unique within a tax estimate request"
+      });
+    }
+  });
+export type TaxEstimateRequestV2 = z.infer<typeof TaxEstimateRequestV2Schema>;
+
+/** Core-generated Checkout line item DTO for W3 mapping after Codex freezes contract v2. */
+export const CheckoutLineItemV2Schema = z
+  .object({
+    contractVersion: ContractVersionV2Schema,
+    allocationRuleVersion: DiscountAllocationRuleV2Schema,
+    lineIndex: z.number().int().nonnegative(),
+    variantId: OpaqueIdSchema,
+    lineSubtotal: MoneySchema,
+    discountAllocatedMinor: AmountMinorSchema,
+    netLineSubtotal: AmountMinorSchema
+  })
+  .strict()
+  .superRefine((item, ctx) => {
+    if (item.discountAllocatedMinor > item.lineSubtotal.amountMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["discountAllocatedMinor"],
+        message: "discountAllocatedMinor must not exceed lineSubtotal.amountMinor"
+      });
+    }
+    if (item.netLineSubtotal !== item.lineSubtotal.amountMinor - item.discountAllocatedMinor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["netLineSubtotal"],
+        message: "netLineSubtotal must equal lineSubtotal.amountMinor - discountAllocatedMinor"
+      });
+    }
+  });
+export type CheckoutLineItemV2 = z.infer<typeof CheckoutLineItemV2Schema>;
 
 /** Output of the external tax estimate port; core validates USD + formula before freezing. */
 export const TaxEstimateResultSchema = z
@@ -262,6 +427,8 @@ export type TaxEstimateResult = z.infer<typeof TaxEstimateResultSchema>;
 /** Port owned by W2 core; implemented by W3 in packages/integrations (T303). */
 export interface TaxEstimateProvider {
   estimateTax(request: TaxEstimateRequest): Promise<TaxEstimateResult>;
+  /** Optional v2 endpoint for W3 after Codex freezes contract v2; v1 implementations stay valid. */
+  estimateTaxV2?(request: TaxEstimateRequestV2): Promise<TaxEstimateResult>;
 }
 
 /** Shared effective-interval invariant lost by `.partial().extend()` on versioned config inputs. */

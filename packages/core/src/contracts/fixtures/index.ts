@@ -29,11 +29,15 @@ import { ExchangeRateSchema, type ExchangeRate } from "../exchange-rate.js";
 import { InventoryItemSchema, type InventoryItem } from "../inventory.js";
 import {
   CheckoutResultOrderSchema,
+  OrderItemDiscountAllocationV2Schema,
+  OrderItemV2Schema,
   OrderPriceSnapshotSchema,
   OrderSchema,
   type CheckoutResultOrder,
   type Order,
   type OrderAddress,
+  type OrderItemDiscountAllocationV2,
+  type OrderItemV2,
   type OrderPriceSnapshot
 } from "../order.js";
 import {
@@ -63,19 +67,25 @@ import {
   type IdempotencyRecord
 } from "../identity.js";
 import {
+  CheckoutLineItemV2Schema,
+  CONTRACT_VERSION_V2,
+  DISCOUNT_ALLOCATION_RULE_V2,
   PriceQuoteSchema,
   PricingConfigVersionSchema,
   ShippingOptionSchema,
   ShippingRuleSchema,
   ShippingZoneSchema,
+  TaxEstimateRequestV2Schema,
   TaxQuoteSchema,
   TaxRateRuleSchema,
   TaxSettingsSchema,
+  type CheckoutLineItemV2,
   type PriceQuote,
   type PricingConfigVersion,
   type ShippingOption,
   type ShippingRule,
   type ShippingZone,
+  type TaxEstimateRequestV2,
   type TaxQuote,
   type TaxRateRule,
   type TaxSettings
@@ -408,6 +418,56 @@ export const OrderFixture: Order = {
   updatedAt: T0
 };
 
+/**
+ * Contract v2 fixtures (Codex e090345b): one line L=2400, D=400, A=400, N=2000.
+ * A single frozen allocation feeds OrderItem v2, v2 tax request and Checkout line items.
+ */
+export const OrderItemDiscountAllocationV2Fixture: OrderItemDiscountAllocationV2 = {
+  contractVersion: CONTRACT_VERSION_V2,
+  allocationRuleVersion: DISCOUNT_ALLOCATION_RULE_V2,
+  variantId: VARIANT_ID,
+  lineSubtotal: USD_24,
+  discountAllocatedMinor: 400,
+  netLineSubtotal: 2000
+};
+export const OrderItemV2Fixture: OrderItemV2 = {
+  ...OrderFixture.items[0]!,
+  contractVersion: CONTRACT_VERSION_V2,
+  allocationRuleVersion: DISCOUNT_ALLOCATION_RULE_V2,
+  discountAllocatedMinor: 400,
+  netLineSubtotal: 2000
+};
+export const TaxEstimateRequestV2Fixture: TaxEstimateRequestV2 = {
+  contractVersion: CONTRACT_VERSION_V2,
+  allocationRuleVersion: DISCOUNT_ALLOCATION_RULE_V2,
+  currency: "USD",
+  destination: { country: "US", state: "CA", postalCode: "94105" },
+  lines: [
+    {
+      lineIndex: 0,
+      variantId: VARIANT_ID,
+      lineSubtotalMinor: 2400,
+      discountAllocatedMinor: 400,
+      netLineSubtotal: 2000,
+      participating: true,
+      allocationRuleVersion: DISCOUNT_ALLOCATION_RULE_V2
+    }
+  ],
+  subtotalMinor: 2400,
+  discountMinor: 400,
+  shippingMinor: 600,
+  pricingConfigVersion: "pcv-1"
+};
+export const CheckoutLineItemV2Fixture: CheckoutLineItemV2 = {
+  contractVersion: CONTRACT_VERSION_V2,
+  allocationRuleVersion: DISCOUNT_ALLOCATION_RULE_V2,
+  lineIndex: 0,
+  variantId: VARIANT_ID,
+  lineSubtotal: USD_24,
+  discountAllocatedMinor: 400,
+  netLineSubtotal: 2000
+};
+
 export const PaymentFixture: Payment = {
   id: PAYMENT_ID,
   orderId: ORDER_ID,
@@ -604,6 +664,14 @@ export function validateAllFixtures(): { ok: true; count: number } {
     ["InventoryItemFixture", InventoryItemSchema, InventoryItemFixture],
     ["OrderPriceSnapshotFixture", OrderPriceSnapshotSchema, OrderPriceSnapshotFixture],
     ["OrderFixture", OrderSchema, OrderFixture],
+    [
+      "OrderItemDiscountAllocationV2Fixture",
+      OrderItemDiscountAllocationV2Schema,
+      OrderItemDiscountAllocationV2Fixture
+    ],
+    ["OrderItemV2Fixture", OrderItemV2Schema, OrderItemV2Fixture],
+    ["TaxEstimateRequestV2Fixture", TaxEstimateRequestV2Schema, TaxEstimateRequestV2Fixture],
+    ["CheckoutLineItemV2Fixture", CheckoutLineItemV2Schema, CheckoutLineItemV2Fixture],
     ["PaymentFixture", PaymentSchema, PaymentFixture],
     ["RefundFixture", RefundSchema, RefundFixture],
     ["WebhookEventFixture", WebhookEventSchema, WebhookEventFixture],
