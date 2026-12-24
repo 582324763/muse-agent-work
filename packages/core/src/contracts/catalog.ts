@@ -112,7 +112,7 @@ export const PriceRangeFilterSchema = z
   .strict()
   .refine((v) => v.minMinor === undefined || v.maxMinor === undefined || v.minMinor <= v.maxMinor);
 
-/** Presign upload contract for W4 admin uploads (ADR §5.4, C-03 pending). */
+/** Presign upload contract for W4 admin uploads (ADR §5.4; C-03 is excluded from the contract v1 freeze release scope and subject to separate adjudication; T308 upload permission is not released by this freeze). */
 export const UploadPresignRequestSchema = z
   .object({
     filename: z

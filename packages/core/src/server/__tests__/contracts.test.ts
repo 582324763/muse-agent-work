@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ApiErrorSchema,
+  CheckoutResultQuerySchema,
   CheckoutSessionRequestSchema,
   ENDPOINT_CONTRACTS,
   ERROR_CODES,
@@ -198,5 +199,21 @@ describe("T005 contract registry & fixtures", () => {
         currency: "USD"
       }).success
     ).toBe(false);
+  });
+
+  it("rejects guest tokens in checkout request body and checkout result query (C-09)", () => {
+    const orderId = "01010101-0101-4010-8010-101010101010";
+    const guestToken = "synthetic-guest-token-value-0001";
+    expect(
+      CheckoutSessionRequestSchema.safeParse({ ...CheckoutSessionRequestFixture, guestToken })
+        .success
+    ).toBe(false);
+    expect(CheckoutResultQuerySchema.safeParse({ orderId }).success).toBe(true);
+    expect(CheckoutResultQuerySchema.safeParse({ orderId, guestToken }).success).toBe(false);
+    expect(CheckoutResultQuerySchema.safeParse({}).success).toBe(false);
+    const checkoutResult = ENDPOINT_CONTRACTS.find((e) => e.path === "/api/checkout/result");
+    expect(checkoutResult?.auth).toBe("guest_token");
+    expect(checkoutResult?.request).toBe(CheckoutResultQuerySchema);
+    expect(checkoutResult?.notes).toContain("HttpOnly");
   });
 });

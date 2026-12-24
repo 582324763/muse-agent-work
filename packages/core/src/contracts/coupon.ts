@@ -8,9 +8,9 @@ import {
 } from "./common.js";
 
 /**
- * Coupon contracts (ADR §5.2, C-06 pending Codex decision).
- * T005 placeholder candidates pending C-06: one coupon per order, no stacking;
- * fixed amount never exceeds merchandise subtotal; percentage discount uses core single rounding.
+ * Coupon contracts (ADR §5.2, C-06 decision frozen).
+ * One coupon per order, no stacking; fixed amount never exceeds merchandise subtotal;
+ * percentage discount uses core single rounding.
  */
 export const COUPON_PER_ORDER_LIMIT = 1 as const;
 export const COUPON_STACKING_ENABLED = false as const;
