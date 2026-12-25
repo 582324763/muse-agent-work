@@ -1,6 +1,7 @@
 import {
   TaxEstimateRequestV2Schema,
   TaxEstimateResultSchema,
+  type DiscountAllocatedLineV2,
   type TaxEstimateRequestV2
 } from "@lumora/core/contracts";
 import {
@@ -24,6 +25,8 @@ export const STRIPE_TAX_ADDRESS_SOURCE = "shipping" as const;
 
 export interface StripeTaxLineItemParam {
   amount: number;
+  /** Stripe requires a unique reference per line item (max 500 chars) for tax reports. */
+  reference: string;
   quantity: number;
   tax_behavior: "exclusive";
 }
@@ -70,6 +73,18 @@ function assertTaxRef(value: unknown, field: string): string {
 }
 
 /**
+ * Derive a deterministic Stripe line-item reference from core's frozen contract-v2 line identity.
+ * `lineIndex` is unique and order-stable by TaxEstimateRequestV2Schema, and `variantId` ties the
+ * reference to the concrete order line for tax-report reconciliation; well under Stripe's 500-char
+ * limit and independent of which zero-net lines are omitted from the wire body.
+ */
+export function stripeTaxLineReference(
+  line: Pick<DiscountAllocatedLineV2, "lineIndex" | "variantId">
+): string {
+  return `line-${line.lineIndex}:${line.variantId}`;
+}
+
+/**
  * Map a core-generated contract-v2 TaxEstimateRequest to Stripe Tax Calculation parameters.
  * Each line item carries core's `netLineSubtotal` (post-discount); Stripe Tax Calculation has
  * no top-level `tax_behavior` or `discounts`, so no discount allocation is recomputed here.
@@ -91,6 +106,7 @@ export function toStripeTaxCalculationParams(
     if (line.netLineSubtotal === 0) continue;
     lineItems.push({
       amount: line.netLineSubtotal,
+      reference: stripeTaxLineReference(line),
       quantity: 1,
       tax_behavior: STRIPE_TAX_BEHAVIOR
     });
@@ -145,6 +161,7 @@ export function encodeStripeTaxCalculationParams(
   body.set("customer_details[address][postal_code]", params.customer_details.address.postal_code);
   params.line_items.forEach((line, index) => {
     body.set(`line_items[${index}][amount]`, String(line.amount));
+    body.set(`line_items[${index}][reference]`, line.reference);
     body.set(`line_items[${index}][quantity]`, String(line.quantity));
     body.set(`line_items[${index}][tax_behavior]`, line.tax_behavior);
   });

@@ -9,10 +9,13 @@ import {
 import {
   encodeStripeTaxCalculationParams,
   parseStripeTaxCalculation,
+  stripeTaxLineReference,
   toStripeTaxCalculationParams
 } from "../protocol.js";
 
 const TAX_REQUEST: TaxEstimateRequestV2 = TaxEstimateRequestV2Fixture;
+const VARIANT_A = "33333333-3333-4333-8333-333333333333";
+const LINE_0_REFERENCE = `line-0:${VARIANT_A}`;
 
 const CALCULATION = {
   object: "tax.calculation",
@@ -46,7 +49,9 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
       state: "CA",
       postal_code: "94105"
     });
-    expect(params.line_items).toEqual([{ amount: 2000, quantity: 1, tax_behavior: "exclusive" }]);
+    expect(params.line_items).toEqual([
+      { amount: 2000, reference: LINE_0_REFERENCE, quantity: 1, tax_behavior: "exclusive" }
+    ]);
     expect(params.shipping_cost).toEqual({ amount: 600, tax_behavior: "exclusive" });
 
     const body = encodeStripeTaxCalculationParams(params);
@@ -58,6 +63,7 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     expect(body.get("customer_details[address][state]")).toBe("CA");
     expect(body.get("customer_details[address][postal_code]")).toBe("94105");
     expect(body.get("line_items[0][amount]")).toBe("2000");
+    expect(body.get("line_items[0][reference]")).toBe(LINE_0_REFERENCE);
     expect(body.get("line_items[0][quantity]")).toBe("1");
     expect(body.get("line_items[0][tax_behavior]")).toBe("exclusive");
     expect(body.get("shipping_cost[amount]")).toBe("600");
@@ -83,7 +89,7 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     const bodies = requests.map((request) =>
       encodeStripeTaxCalculationParams(toStripeTaxCalculationParams(request))
     );
-    for (const body of bodies) {
+    bodies.forEach((body, index) => {
       expect(body.get("currency")).toBe("usd");
       expect(body.get("customer_details[address_source]")).toBe("shipping");
       expect(body.get("customer_details[address][country]")).toBe("US");
@@ -91,7 +97,10 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
       expect(body.get("customer_details[address][postal_code]")).toBe("94105");
       expect(body.has("line_items[0][amount]")).toBe(true);
       expect(Number(body.get("line_items[0][amount]"))).toBeGreaterThan(0);
-    }
+      expect(body.get("line_items[0][reference]")).toBe(
+        stripeTaxLineReference(requests[index]!.lines[0]!)
+      );
+    });
 
     expect([...bodies[0]!.keys()].sort()).toEqual([
       "currency",
@@ -101,6 +110,7 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
       "customer_details[address_source]",
       "line_items[0][amount]",
       "line_items[0][quantity]",
+      "line_items[0][reference]",
       "line_items[0][tax_behavior]",
       "shipping_cost[amount]",
       "shipping_cost[tax_behavior]"
@@ -121,16 +131,47 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     });
     const params = toStripeTaxCalculationParams(bundle.taxEstimateRequestV2);
     expect(params.line_items).toEqual([
-      { amount: 879, quantity: 1, tax_behavior: "exclusive" },
-      { amount: 2021, quantity: 1, tax_behavior: "exclusive" }
+      { amount: 879, reference: "line-0:variant-a", quantity: 1, tax_behavior: "exclusive" },
+      { amount: 2021, reference: "line-1:variant-b", quantity: 1, tax_behavior: "exclusive" }
     ]);
     expect("tax_behavior" in params).toBe(false);
     expect("discounts" in params).toBe(false);
     const body = encodeStripeTaxCalculationParams(params);
     expect(body.get("line_items[0][amount]")).toBe("879");
+    expect(body.get("line_items[0][reference]")).toBe("line-0:variant-a");
     expect(body.get("line_items[1][amount]")).toBe("2021");
+    expect(body.get("line_items[1][reference]")).toBe("line-1:variant-b");
     expect(body.has("tax_behavior")).toBe(false);
     expect([...body.keys()].filter((key) => key.startsWith("discounts"))).toEqual([]);
+  });
+
+  it("sends deterministic unique references tied to core line identity", () => {
+    const bundle = buildDiscountAllocationBundle({
+      currency: "USD",
+      lines: [
+        { variantId: "variant-a", lineSubtotalMinor: 1000 },
+        { variantId: "variant-b", lineSubtotalMinor: 1000 },
+        { variantId: "variant-c", lineSubtotalMinor: 1000 }
+      ],
+      discountMinor: 500,
+      eligibleLineIndexes: [0],
+      destination: { country: "US", state: "CA", postalCode: "94105" },
+      shippingMinor: 600,
+      pricingConfigVersion: "pcv-stripe-1"
+    });
+    const bodyA = encodeStripeTaxCalculationParams(
+      toStripeTaxCalculationParams(bundle.taxEstimateRequestV2)
+    );
+    const bodyB = encodeStripeTaxCalculationParams(
+      toStripeTaxCalculationParams(bundle.taxEstimateRequestV2)
+    );
+    const references = [...bodyA.keys()]
+      .filter((key) => /^line_items\[\d+\]\[reference\]$/.test(key))
+      .map((key) => bodyA.get(key));
+    expect(references).toEqual(["line-0:variant-a", "line-1:variant-b", "line-2:variant-c"]);
+    expect(new Set(references).size).toBe(references.length);
+    expect(references.every((ref) => typeof ref === "string" && ref.length <= 500)).toBe(true);
+    expect([...bodyB.entries()]).toEqual([...bodyA.entries()]);
   });
 
   it("omits shipping cost and top-level discounts or tax_behavior", () => {
@@ -176,14 +217,18 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     expect(request.lines.map((line) => line.netLineSubtotal)).toEqual([0, 1000]);
 
     const params = toStripeTaxCalculationParams(request);
-    expect(params.line_items).toEqual([{ amount: 1000, quantity: 1, tax_behavior: "exclusive" }]);
+    expect(params.line_items).toEqual([
+      { amount: 1000, reference: "line-1:variant-b", quantity: 1, tax_behavior: "exclusive" }
+    ]);
     expect(params.shipping_cost).toEqual({ amount: 600, tax_behavior: "exclusive" });
     expect("tax_behavior" in params).toBe(false);
     expect("discounts" in params).toBe(false);
 
     const body = encodeStripeTaxCalculationParams(params);
     expect(body.get("line_items[0][amount]")).toBe("1000");
+    expect(body.get("line_items[0][reference]")).toBe("line-1:variant-b");
     expect(body.has("line_items[1][amount]")).toBe(false);
+    expect(body.has("line_items[1][reference]")).toBe(false);
     expect(body.get("shipping_cost[amount]")).toBe("600");
     expect([...body.values()]).not.toContain("0");
 
