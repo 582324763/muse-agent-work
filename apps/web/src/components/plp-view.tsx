@@ -14,6 +14,7 @@ import { Container, Grid, Layout, Section } from "../../../../packages/ui/src/co
 import { Skeleton, SkeletonGroup } from "../../../../packages/ui/src/components/skeleton";
 import "../../../../packages/ui/src/styles.css";
 import { formatTemplate, getFooterColumns, getNavItems, t } from "./home-i18n";
+import { buildPdpHref } from "./pdp-types";
 import {
   buildPlpHref,
   clampPage,
@@ -141,8 +142,12 @@ function ProductCard({ product }: { product: PlpProduct }) {
       </CardMedia>
       <CardBody>
         {product.categoryName.length > 0 && <CardEyebrow>{product.categoryName}</CardEyebrow>}
-        {/* T203 PDP is not landed; render the title as plain text and mark the pending target. */}
-        <CardTitle className="plp-product__title">{product.title}</CardTitle>
+        {/* T203: PDP link wiring from the T202 product card title. */}
+        <CardTitle className="plp-product__title">
+          <a href={buildPdpHref(product.slug)} className="plp-product__link">
+            <span className="plp-product__link-text">{product.title}</span>
+          </a>
+        </CardTitle>
         <p className="lumora-text-body lumora-numeric plp-product__price">{product.priceDisplay}</p>
         <p className="lumora-text-sm plp-product__note">{t("plp.results.priceNote")}</p>
         <div className="plp-product__meta">
@@ -157,9 +162,6 @@ function ProductCard({ product }: { product: PlpProduct }) {
             </span>
           )}
         </div>
-        <p className="lumora-text-sm plp-product__pdp" data-pdp-pending="T203">
-          {t("plp.results.pdpPending")}
-        </p>
       </CardBody>
     </Card>
   );

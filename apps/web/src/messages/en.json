@@ -419,5 +419,105 @@
       "pageNumber": "Page {page}"
     },
     "checkoutNote": "Checkout · Coming soon"
+  },
+  "pdp": {
+    "metadata": {
+      "title": "Lumora | Object Details",
+      "description": "View catalog details, USD display price, variant options and stock availability for Lumora home objects. Checkout Coming soon."
+    },
+    "skipLink": "Skip to content",
+    "header": {
+      "brand": "Lumora",
+      "announcement": "Catalog preview · USD display only · Checkout Coming soon",
+      "mainNavLabel": "Main",
+      "nav": [
+        { "label": "Shop", "href": "/en/collections" },
+        { "label": "Scents", "href": "/en/collections/scents" },
+        { "label": "Storage", "href": "/en/collections/storage" },
+        { "label": "Desk", "href": "/en/collections/desk" }
+      ],
+      "searchLabel": "Search",
+      "searchTitle": "Search",
+      "searchPlaceholder": "Search products",
+      "accountLabel": "Account",
+      "cartLabel": "Cart",
+      "cartTitle": "Cart",
+      "menuLabel": "Open menu",
+      "menuTitle": "Menu",
+      "localeValue": "English · USD",
+      "localeNote": "More languages and currencies coming soon",
+      "drawerCloseLabel": "Close dialog",
+      "placeholderNote": "Catalog preview: search and account controls are inactive placeholders."
+    },
+    "footer": {
+      "subscribeTitle": "Catalog preview",
+      "subscribeDescription": "A browse-only preview. No email is collected, no orders are created, and checkout is Coming soon.",
+      "columns": [
+        {
+          "id": "catalog",
+          "label": "Catalog",
+          "links": [
+            { "label": "All objects", "href": "/en/collections" },
+            { "label": "Home Scents", "href": "/en/collections/scents" },
+            { "label": "Home Storage", "href": "/en/collections/storage" },
+            { "label": "Desk Objects", "href": "/en/collections/desk" }
+          ]
+        }
+      ],
+      "copyright": "© 2026 Lumora",
+      "payments": [],
+      "paymentsLabel": "Accepted payment methods",
+      "domain": "Catalog preview",
+      "localeValue": "English · USD",
+      "localeNote": "More languages and currencies coming soon"
+    },
+    "breadcrumb": {
+      "label": "Breadcrumb",
+      "home": "Home",
+      "allObjects": "All objects"
+    },
+    "gallery": {
+      "placeholderAlt": "{title} catalog illustration",
+      "thumbnailsLabel": "Product image thumbnails",
+      "thumbnail": "Show image {index} of {total}"
+    },
+    "price": {
+      "note": "USD catalog display price · not a confirmed final price",
+      "taxNote": "Taxes and shipping are not calculated in this preview."
+    },
+    "stock": {
+      "inStock": "In stock",
+      "soldOut": "Sold out",
+      "availableCount": "{count} available"
+    },
+    "variants": {
+      "legend": "Options",
+      "optionPair": "{name}: {value}",
+      "optionSeparator": " · ",
+      "priceSeparator": " · "
+    },
+    "quantity": {
+      "groupLabel": "Quantity",
+      "label": "Quantity",
+      "decrease": "Decrease quantity",
+      "increase": "Increase quantity"
+    },
+    "cart": {
+      "addLabel": "Add to Cart",
+      "pendingNote": "Cart is coming in T204; no item is added yet.",
+      "notAddedNotice": "Nothing was added: the cart arrives in T204. Checkout is Coming soon."
+    },
+    "description": {
+      "title": "Description"
+    },
+    "checkoutNote": "Checkout · Coming soon",
+    "loading": {
+      "label": "Loading object details"
+    },
+    "notFound": {
+      "title": "Object not found",
+      "body": "This object is not in the current catalog. Browse all available objects instead.",
+      "action": "Browse all objects"
+    }
   }
 }
