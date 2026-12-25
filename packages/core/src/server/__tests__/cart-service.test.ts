@@ -5,6 +5,7 @@ import { DomainError } from "../domain/errors.js";
 import {
   InMemoryCartRepository,
   InMemoryCatalogRepository,
+  type CartRepository,
   type CatalogProductRecord,
   type CatalogVariantRecord
 } from "../domain/repositories.js";
@@ -228,5 +229,74 @@ describe("CartService", () => {
     expect(expired.items).toEqual([]);
     expect(expired.quote.subtotal.amountMinor).toBe(0);
     expect(CartSchema.safeParse(expired).success).toBe(true);
+  });
+});
+
+describe("CartService atomic repository port", () => {
+  function setupAtomic() {
+    const cartRepo = new InMemoryCartRepository();
+    const withCartTransaction = cartRepo.withCartTransaction.bind(cartRepo);
+    const calls: string[] = [];
+    const atomicRepo: CartRepository = {
+      getOrCreate: (hash) => cartRepo.getOrCreate(hash),
+      save: (hash, cart) => cartRepo.save(hash, cart),
+      clear: (hash) => cartRepo.clear(hash),
+      withCartTransaction: async (hash, work) => {
+        calls.push("withCartTransaction");
+        return withCartTransaction(hash, work);
+      }
+    };
+    return {
+      calls,
+      service: new CartService(new InMemoryCatalogRepository(catalog()), atomicRepo)
+    };
+  }
+
+  it("uses the atomic read-modify-write port for add, update, remove and clear", async () => {
+    const { service, calls } = setupAtomic();
+    const added = await service.addItem(TOKEN_HASH, { variantId: VARIANT_ID, quantity: 2 });
+    expect(added.quote.subtotal.amountMinor).toBe(4800);
+    const updated = await service.updateItem(TOKEN_HASH, VARIANT_ID, { quantity: 4 });
+    expect(updated.quote.subtotal.amountMinor).toBe(9600);
+    const removed = await service.removeItem(TOKEN_HASH, VARIANT_ID);
+    expect(removed.items).toEqual([]);
+    await service.addItem(TOKEN_HASH, { variantId: VARIANT_ID, quantity: 1 });
+    const cleared = await service.clear(TOKEN_HASH);
+    expect(cleared.items).toEqual([]);
+    expect(calls).toEqual([
+      "withCartTransaction",
+      "withCartTransaction",
+      "withCartTransaction",
+      "withCartTransaction",
+      "withCartTransaction"
+    ]);
+  });
+
+  it("serializes concurrent atomic addItem calls without lost updates", async () => {
+    const { service } = setupAtomic();
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        service.addItem(TOKEN_HASH, { variantId: VARIANT_ID, quantity: 1 })
+      )
+    );
+    const cart = await service.getCart(TOKEN_HASH);
+    expect(cart.items[0]?.quantity).toBe(5);
+    expect(cart.quote.subtotal.amountMinor).toBe(12000);
+  });
+
+  it("preserves domain errors and leaves no partial writes when validation fails", async () => {
+    const { service } = setupAtomic();
+    await service.addItem(TOKEN_HASH, { variantId: VARIANT_ID, quantity: 2 });
+    await expectDomainError(
+      service.addItem(TOKEN_HASH, { variantId: VARIANT_ID, quantity: 4 }),
+      "INSUFFICIENT_STOCK",
+      409
+    );
+    await expectDomainError(
+      service.updateItem(TOKEN_HASH, VARIANT_ID, { quantity: 9 }),
+      "INSUFFICIENT_STOCK",
+      409
+    );
+    expect((await service.getCart(TOKEN_HASH)).items[0]?.quantity).toBe(2);
   });
 });

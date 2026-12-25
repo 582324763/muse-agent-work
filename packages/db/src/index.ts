@@ -27,3 +27,11 @@ export {
   type CatalogVariant
 } from "./dal.js";
 export { DbCatalogRepository, registerDbCatalogRepository } from "./catalog-repository.js";
+export {
+  DbCartRepository,
+  registerDbCartRepository,
+  type CartDataSource,
+  type CartItemRow,
+  type CartRow,
+  type CartTx
+} from "./cart-repository.js";

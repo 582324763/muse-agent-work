@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DbCatalogRepository, registerDbCatalogRepository } from "@lumora/db";
 import {
+  DbCartRepository,
+  DbCatalogRepository,
+  registerDbCartRepository,
+  registerDbCatalogRepository
+} from "@lumora/db";
+import {
+  getCartRepository,
   getCatalogRepository,
+  InMemoryCartRepository,
   InMemoryCatalogRepository,
   resetDomainRepositories
 } from "@lumora/core/server";
@@ -32,25 +39,33 @@ afterEach(() => {
   resetDomainRepositories();
 });
 
-describe("P1-1 production catalog assembly", () => {
-  it("replaces the in-memory catalog with DbCatalogRepository once on Node startup", async () => {
+describe("P1-1 production catalog and cart assembly", () => {
+  it("replaces the in-memory catalog and cart with DB repositories once on Node startup", async () => {
     env.NEXT_RUNTIME = "nodejs";
     delete env.NEXT_PHASE;
     env.DATABASE_URL = "postgresql://localhost/lumora_test";
     env.NODE_ENV = "production";
 
-    const memoryRepository = getCatalogRepository();
-    expect(memoryRepository).toBeInstanceOf(InMemoryCatalogRepository);
+    const memoryCatalog = getCatalogRepository();
+    const memoryCart = getCartRepository();
+    expect(memoryCatalog).toBeInstanceOf(InMemoryCatalogRepository);
+    expect(memoryCart).toBeInstanceOf(InMemoryCartRepository);
 
     await register();
-    const registered = getCatalogRepository();
-    expect(registered).toBeInstanceOf(DbCatalogRepository);
-    expect(registered).not.toBe(memoryRepository);
+    const registeredCatalog = getCatalogRepository();
+    const registeredCart = getCartRepository();
+    expect(registeredCatalog).toBeInstanceOf(DbCatalogRepository);
+    expect(registeredCart).toBeInstanceOf(DbCartRepository);
+    expect(registeredCatalog).not.toBe(memoryCatalog);
+    expect(registeredCart).not.toBe(memoryCart);
 
     await register();
-    expect(getCatalogRepository()).toBe(registered);
+    expect(getCatalogRepository()).toBe(registeredCatalog);
+    expect(getCartRepository()).toBe(registeredCart);
     registerDbCatalogRepository();
-    expect(getCatalogRepository()).toBe(registered);
+    registerDbCartRepository();
+    expect(getCatalogRepository()).toBe(registeredCatalog);
+    expect(getCartRepository()).toBe(registeredCart);
   });
 
   it("fails fast in production when DATABASE_URL is missing", async () => {
@@ -58,44 +73,56 @@ describe("P1-1 production catalog assembly", () => {
     delete env.NEXT_PHASE;
     delete env.DATABASE_URL;
     env.NODE_ENV = "production";
-    const memoryRepository = getCatalogRepository();
+    const memoryCatalog = getCatalogRepository();
+    const memoryCart = getCartRepository();
 
     await expect(register()).rejects.toThrow("DATABASE_URL is required at production startup");
-    expect(getCatalogRepository()).toBe(memoryRepository);
+    expect(getCatalogRepository()).toBe(memoryCatalog);
+    expect(getCartRepository()).toBe(memoryCart);
     expect(getCatalogRepository()).toBeInstanceOf(InMemoryCatalogRepository);
+    expect(getCartRepository()).toBeInstanceOf(InMemoryCartRepository);
   });
 
-  it("keeps the in-memory catalog with an explicit warning outside production", async () => {
+  it("keeps the in-memory catalog and cart with an explicit warning outside production", async () => {
     env.NEXT_RUNTIME = "nodejs";
     delete env.NEXT_PHASE;
     delete env.DATABASE_URL;
     env.NODE_ENV = "development";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const memoryRepository = getCatalogRepository();
+    const memoryCatalog = getCatalogRepository();
+    const memoryCart = getCartRepository();
 
     await register();
-    expect(getCatalogRepository()).toBe(memoryRepository);
+    expect(getCatalogRepository()).toBe(memoryCatalog);
+    expect(getCartRepository()).toBe(memoryCart);
     expect(getCatalogRepository()).toBeInstanceOf(InMemoryCatalogRepository);
+    expect(getCartRepository()).toBeInstanceOf(InMemoryCartRepository);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("DATABASE_URL is not set"));
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining("DbCatalogRepository is not registered")
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("DbCartRepository is not registered")
     );
   });
 
   it("skips DB registration for edge and production-build runtimes", async () => {
     delete env.DATABASE_URL;
     env.NODE_ENV = "production";
-    const memoryRepository = getCatalogRepository();
+    const memoryCatalog = getCatalogRepository();
+    const memoryCart = getCartRepository();
 
     env.NEXT_RUNTIME = "edge";
     delete env.NEXT_PHASE;
     await expect(register()).resolves.toBeUndefined();
-    expect(getCatalogRepository()).toBe(memoryRepository);
+    expect(getCatalogRepository()).toBe(memoryCatalog);
+    expect(getCartRepository()).toBe(memoryCart);
 
     env.NEXT_RUNTIME = "nodejs";
     env.NEXT_PHASE = "phase-production-build";
     await expect(register()).resolves.toBeUndefined();
-    expect(getCatalogRepository()).toBe(memoryRepository);
+    expect(getCatalogRepository()).toBe(memoryCatalog);
+    expect(getCartRepository()).toBe(memoryCart);
   });
 
   it("keeps the edge runtime isolated from Node startup code and @lumora/db", async () => {

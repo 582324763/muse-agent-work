@@ -84,7 +84,9 @@ test("db:* scripts align across @lumora/db and root package.json", () => {
       : command.replace(/^node /, "node packages/db/");
     assert.equal(rootPackage.scripts[script], expectedRootCommand, `root script ${script}`);
   }
-  assert.equal(manifest.scripts.test, manifest.scripts["db:check"]);
+  // `test` runs the db:check node:test contract suite first and then the
+  // vitest repository suite under src; db:check itself stays node:test-only.
+  assert.equal(manifest.scripts.test, `${manifest.scripts["db:check"]} && vitest run src`);
   assert.equal(manifest.scripts.typecheck, "tsc --noEmit");
   assert.equal(manifest.scripts.lint, "eslint .");
 });
