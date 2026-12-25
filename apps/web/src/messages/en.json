@@ -306,5 +306,118 @@
       ],
       "checkoutNote": "Checkout · Coming soon"
     }
+  },
+  "plp": {
+    "metadata": {
+      "title": "Lumora | Catalog Objects",
+      "description": "Browse Lumora home objects by collection, keyword, availability and sort order in an en-US catalog with USD display prices. Checkout Coming soon."
+    },
+    "skipLink": "Skip to content",
+    "header": {
+      "brand": "Lumora",
+      "announcement": "Catalog preview · USD display only · Checkout Coming soon",
+      "mainNavLabel": "Main",
+      "nav": [
+        { "label": "Shop", "href": "/en/collections" },
+        { "label": "Scents", "href": "/en/collections/scents" },
+        { "label": "Storage", "href": "/en/collections/storage" },
+        { "label": "Desk", "href": "/en/collections/desk" }
+      ],
+      "searchLabel": "Search",
+      "searchTitle": "Search",
+      "searchPlaceholder": "Search products",
+      "accountLabel": "Account",
+      "cartLabel": "Cart",
+      "cartTitle": "Cart",
+      "menuLabel": "Open menu",
+      "menuTitle": "Menu",
+      "localeValue": "English · USD",
+      "localeNote": "More languages and currencies coming soon",
+      "drawerCloseLabel": "Close dialog",
+      "drawerLinks": [],
+      "placeholderNote": "Catalog preview: search and account controls are inactive placeholders. Use the search field in the catalog toolbar."
+    },
+    "footer": {
+      "subscribeTitle": "Catalog preview",
+      "subscribeDescription": "A browse-only preview. No email is collected, no orders are created, and checkout is Coming soon.",
+      "columns": [
+        {
+          "id": "catalog",
+          "label": "Catalog",
+          "links": [
+            { "label": "All objects", "href": "/en/collections" },
+            { "label": "Home Scents", "href": "/en/collections/scents" },
+            { "label": "Home Storage", "href": "/en/collections/storage" },
+            { "label": "Desk Objects", "href": "/en/collections/desk" }
+          ]
+        }
+      ],
+      "copyright": "© 2026 Lumora",
+      "payments": [],
+      "paymentsLabel": "Accepted payment methods",
+      "domain": "Catalog preview",
+      "localeValue": "English · USD",
+      "localeNote": "More languages and currencies coming soon"
+    },
+    "breadcrumb": {
+      "label": "Breadcrumb",
+      "home": "Home",
+      "allObjects": "All objects"
+    },
+    "heading": {
+      "allTitle": "All objects",
+      "allDescription": "Browse the current en-US catalog with USD display prices.",
+      "eyebrow": "COLLECTION"
+    },
+    "filters": {
+      "legend": "Catalog filters",
+      "searchLabel": "Search objects",
+      "searchPlaceholder": "Keyword, title or SKU",
+      "sortLabel": "Sort by",
+      "sortOptions": {
+        "featured": "Featured",
+        "price_asc": "Price: low to high",
+        "price_desc": "Price: high to low",
+        "newest": "Newest"
+      },
+      "inStockOnlyLabel": "In stock only",
+      "apply": "Apply filters",
+      "clear": "Clear all filters",
+      "categoryLabel": "Collections",
+      "allCategory": "All objects"
+    },
+    "results": {
+      "heading": "Catalog objects",
+      "summary": "{count} objects · Page {page} of {totalPages}",
+      "priceNote": "USD catalog display price · not a confirmed final price",
+      "taxNote": "Taxes and shipping are not calculated in this preview.",
+      "inStock": "In stock",
+      "soldOut": "Sold out",
+      "availableCount": "{count} available",
+      "imageAlt": "{title} catalog illustration",
+      "pdpPending": "Product details coming in T203"
+    },
+    "empty": {
+      "noResultsTitle": "No objects match these filters",
+      "noResultsBody": "Try a different keyword, turn off the in-stock filter, or browse all objects.",
+      "pageOutOfRangeTitle": "This page has no objects",
+      "pageOutOfRangeBody": "The filters returned results on earlier pages. Return to the first page.",
+      "unknownCategoryTitle": "Collection not found",
+      "unknownCategoryBody": "This collection is not in the current catalog. Browse all objects instead.",
+      "clearAction": "Clear all filters",
+      "firstPageAction": "Back to first page",
+      "allObjectsAction": "Browse all objects"
+    },
+    "loading": {
+      "label": "Loading catalog objects"
+    },
+    "pagination": {
+      "label": "Pagination",
+      "previous": "Previous",
+      "next": "Next",
+      "current": "Page {page} of {totalPages}",
+      "pageNumber": "Page {page}"
+    },
+    "checkoutNote": "Checkout · Coming soon"
   }
 }
