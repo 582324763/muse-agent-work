@@ -97,4 +97,29 @@ describe("P1-1 production catalog assembly", () => {
     await expect(register()).resolves.toBeUndefined();
     expect(getCatalogRepository()).toBe(memoryRepository);
   });
+
+  it("keeps the edge runtime isolated from Node startup code and @lumora/db", async () => {
+    env.NEXT_RUNTIME = "edge";
+    delete env.NEXT_PHASE;
+    delete env.DATABASE_URL;
+    env.NODE_ENV = "production";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.resetModules();
+    vi.doMock("../../../instrumentation-node", () => {
+      throw new Error("edge runtime must not load instrumentation-node");
+    });
+    vi.doMock("@lumora/db", () => {
+      throw new Error("edge runtime must not load @lumora/db");
+    });
+
+    try {
+      const { register: registerEdge } = await import("../../../instrumentation");
+      await expect(registerEdge()).resolves.toBeUndefined();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("../../../instrumentation-node");
+      vi.doUnmock("@lumora/db");
+      vi.resetModules();
+    }
+  });
 });
