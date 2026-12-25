@@ -14,11 +14,16 @@ export {
 export {
   assertOrderNumber,
   assertUsdSettlement,
+  getActiveCatalogBySlug,
+  getCatalogProductByVariantId,
   getFrozenOrderSnapshot,
   hasWebhookEvent,
   listActiveCatalog,
+  listCategories,
   listPendingEmailOutbox,
   withInventoryRowLock,
+  type CatalogCategory,
   type CatalogProduct,
   type CatalogVariant
 } from "./dal.js";
+export { DbCatalogRepository, registerDbCatalogRepository } from "./catalog-repository.js";

@@ -39,6 +39,7 @@
     "drizzle:check": "drizzle-kit check"
   },
   "dependencies": {
+    "@lumora/core": "workspace:*",
     "drizzle-orm": "0.38.3",
     "pg": "8.13.1"
   },

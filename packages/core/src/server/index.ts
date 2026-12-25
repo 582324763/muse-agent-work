@@ -9,3 +9,4 @@ export * from "./discount-allocation.js";
 export * from "./state-machine.js";
 export * from "./idempotency.js";
 export * from "./ports.js";
+export * from "./domain/index.js";
