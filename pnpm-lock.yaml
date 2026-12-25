@@ -208,6 +208,19 @@ importers:
         specifier: 2.1.9
         version: 2.1.9(@types/node@22.13.4)
 
+  packages/integrations:
+    dependencies:
+      '@lumora/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+      vitest:
+        specifier: 2.1.9
+        version: 2.1.9(@types/node@22.13.4)
+
   packages/ui:
     dependencies:
       '@radix-ui/react-dialog':

@@ -1,0 +1,29 @@
+{
+  "name": "@lumora/integrations",
+  "version": "0.1.0",
+  "private": true,
+  "description": "W3 external integrations: Stripe Tax adapter (T303) consuming frozen @lumora/core ports",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./stripe-tax": {
+      "types": "./src/stripe-tax/index.ts",
+      "default": "./src/stripe-tax/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@lumora/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3",
+    "vitest": "2.1.9"
+  }
+}
