@@ -284,7 +284,7 @@
 
 | 页面 | 路由 | 区块与关键交互 | 归属 |
 |---|---|---|---|
-| 首页 | `/[locale]` | 公告条 → Hero（LCP 图 `priority`，衬线主标题 + 1 个 primary CTA）→ 分类入口（香薰/收纳/桌面小物，3 卡）→ 精选商品（8 卡）→ 品牌价值/信任区（免邮、30 天退换〔**占位文案，待 W5/T401 法务确认**〕、安全支付）→ 订阅占位（仅 UI 占位，不收集邮箱）→ Footer | W1（T201） |
+| 首页 | `/[locale]` | **T201 v1.2 软上线口径**（默认不含 waitlist/订阅表单）：公告条 → Hero（LCP 元素为服务端渲染的衬线 H1 `data-lcp="hero-heading"` + 1 个 primary CTA + `Checkout · Coming soon` 提示，无外部图片依赖）→ 分类入口（3 卡，数据来自 T104 目录服务，链接指向 `/[locale]/collections/[slug]` 并明示待 T202）→ 精选商品（8 卡，USD 目录展示价 + `stockAvailable` 库存文案，不宣称已核准售价/不含税政策）→ 信任区（仅可核实能力表述，无评价/销量/认证/免邮/退换/支付承诺）→ Footer（`payments` 为空、无订阅表单、不展示未拍板域名） | W1（T201） |
 | 商品列表 PLP | `/[locale]/collections/[slug]`、`/[locale]/search` | 面包屑 → 分类标题与描述 → 筛选（分类/价格区间/库存）与排序（Featured / Price low-high / Price high-low / Newest）→ 桌面 3 列 / 移动 2 列网格 → 空态（清筛选引导）与骨架屏 → 分页 | W1（T202） |
 | 商品详情 PDP | `/[locale]/products/[slug]` | 面包屑 → 桌面左 60% 图集/右 40% sticky 购买栏（移动上下堆叠）→ 图集缩略切换 → 变体选择（颜色/规格/香型，选中态用边框 + 勾号不只靠颜色）→ 价格与库存状态 → 数量 stepper + Add to Cart（375px 首屏可达，口径见 §6.2）→ Accordion（描述 / 材质与尺寸 / 配送与退换〔政策文案为占位，待 W5/T401 法务确认〕，默认收起）→ 相关商品 4 卡；JSON-LD Product 由 W5 注入 | W1（T203） |
 | 购物车 | `/[locale]/cart` + 全局 Cart 抽屉 | 行项目（缩略图、变体、单价、数量、删除）→ 优惠码输入与错误码提示 → 免邮进度条 → 服务端重算小计/运费/折扣/预估税说明（展示价不含税；结账由 Stripe Tax 自动计税，不可用时按 D6 州税率表兜底，以结账为准）→ Proceed to Checkout；空态含「Continue shopping」CTA；抽屉与页面共用同一状态与服务端金额 | W1（T204） |
