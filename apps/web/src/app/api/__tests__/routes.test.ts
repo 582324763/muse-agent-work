@@ -13,18 +13,27 @@ import {
 import {
   InMemoryCartRepository,
   InMemoryCatalogRepository,
+  getCartRepository,
   resetDomainRepositories,
   setCartRepository,
   setCatalogRepository,
   type CatalogProductRecord
 } from "@lumora/core/server";
+import {
+  DbCartRepository,
+  registerDbCartRepository,
+  type CartDataSource,
+  type CartItemRow,
+  type CartRow,
+  type CartTx
+} from "@lumora/db";
 import { GET as getProducts } from "../products/route";
 import { GET as getProductBySlug } from "../products/[slug]/route";
 import { GET as getCategories } from "../categories/route";
 import { GET as getCart } from "../cart/route";
 import { POST as postCartItem } from "../cart/items/route";
 import { PATCH as patchCartItem, DELETE as deleteCartItem } from "../cart/items/[variantId]/route";
-import { attachCartCookie, LUMORA_CART_COOKIE } from "../_lib/runtime";
+import { attachCartCookie, getServices, LUMORA_CART_COOKIE } from "../_lib/runtime";
 
 const T0 = "2026-12-01T00:00:00.000Z";
 const CATEGORY_ID = "10000000-0000-4000-8000-000000000001";
@@ -605,6 +614,204 @@ describe("W2 API cart routes", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+/** Transactional carts/cart_items simulator for route-level DB assembly tests. */
+class RouteCartDataSource implements CartDataSource {
+  readonly carts = new Map<string, CartRow>();
+  readonly items = new Map<string, CartItemRow[]>();
+  private readonly locks = new Map<string, Promise<void>>();
+  private now = new Date(T0);
+  private sequence = 0;
+
+  setNow(date: Date): void {
+    this.now = date;
+  }
+
+  private cloneRow(row: CartRow): CartRow {
+    return {
+      ...row,
+      expiresAt: new Date(row.expiresAt),
+      createdAt: new Date(row.createdAt),
+      updatedAt: new Date(row.updatedAt)
+    };
+  }
+
+  private async acquireRowLock(tokenHash: string): Promise<() => void> {
+    const previous = this.locks.get(tokenHash) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.locks.set(tokenHash, current);
+    await previous;
+    return () => {
+      release();
+      if (this.locks.get(tokenHash) === current) this.locks.delete(tokenHash);
+    };
+  }
+
+  async withTransaction<T>(work: (tx: CartTx) => Promise<T>): Promise<T> {
+    const stagedCarts = new Map<string, CartRow>();
+    const stagedItems = new Map<string, CartItemRow[]>();
+    const deletedCartIds = new Set<string>();
+    let releaseLock: (() => void) | undefined;
+    let lockedHash: string | undefined;
+
+    const findCartById = (cartId: string): CartRow | undefined => {
+      for (const row of stagedCarts.values()) if (row.id === cartId) return this.cloneRow(row);
+      for (const row of this.carts.values()) if (row.id === cartId) return this.cloneRow(row);
+      return undefined;
+    };
+
+    const tx: CartTx = {
+      lockCart: async (tokenHash) => {
+        if (lockedHash !== tokenHash) {
+          releaseLock = await this.acquireRowLock(tokenHash);
+          lockedHash = tokenHash;
+        }
+        const staged = stagedCarts.get(tokenHash);
+        if (staged) return this.cloneRow(staged);
+        const committed = this.carts.get(tokenHash);
+        return committed ? this.cloneRow(committed) : null;
+      },
+      insertCartIfAbsent: async (tokenHash, createdAt, expiresAt) => {
+        if (lockedHash !== tokenHash) {
+          releaseLock = await this.acquireRowLock(tokenHash);
+          lockedHash = tokenHash;
+        }
+        if (this.carts.has(tokenHash)) return null;
+        this.sequence += 1;
+        const row: CartRow = {
+          id: `db-cart-${String(this.sequence).padStart(8, "0")}`,
+          tokenHash,
+          couponCode: null,
+          expiresAt: new Date(expiresAt),
+          createdAt: new Date(createdAt),
+          updatedAt: new Date(createdAt)
+        };
+        stagedCarts.set(tokenHash, row);
+        return this.cloneRow(row);
+      },
+      listItems: async (cartId) => {
+        const rows = stagedItems.get(cartId) ?? this.items.get(cartId) ?? [];
+        return rows.map((row) => ({ ...row }));
+      },
+      deleteItems: async (cartId) => {
+        stagedItems.set(cartId, []);
+      },
+      insertItems: async (cartId, rows) => {
+        const current = stagedItems.get(cartId) ?? this.items.get(cartId) ?? [];
+        stagedItems.set(cartId, [
+          ...current.map((row) => ({ ...row })),
+          ...rows.map((row) => ({ cartId, variantId: row.variantId, quantity: row.quantity }))
+        ]);
+      },
+      updateCart: async (cartId, values) => {
+        const found = findCartById(cartId);
+        if (!found) throw new Error("Cart row disappeared while locked.");
+        const updated: CartRow = {
+          ...found,
+          expiresAt: new Date(values.expiresAt),
+          updatedAt: new Date(values.updatedAt)
+        };
+        stagedCarts.set(found.tokenHash, updated);
+        return this.cloneRow(updated);
+      },
+      deleteCart: async (cartId) => {
+        const found = findCartById(cartId);
+        if (!found) return;
+        stagedCarts.delete(found.tokenHash);
+        deletedCartIds.add(cartId);
+      }
+    };
+
+    try {
+      const result = await work(tx);
+      for (const cartId of deletedCartIds) {
+        for (const [tokenHash, row] of this.carts) {
+          if (row.id === cartId) this.carts.delete(tokenHash);
+        }
+      }
+      for (const [tokenHash, row] of stagedCarts) {
+        this.carts.set(tokenHash, this.cloneRow(row));
+      }
+      for (const [cartId, rows] of stagedItems) {
+        this.items.set(
+          cartId,
+          rows.map((row) => ({ ...row }))
+        );
+      }
+      releaseLock?.();
+      return result;
+    } catch (error) {
+      releaseLock?.();
+      throw error;
+    }
+  }
+}
+
+describe("W2 API DB cart assembly", () => {
+  it("uses DbCartRepository in getServices().cart after registration", () => {
+    registerDbCartRepository();
+    expect(getCartRepository()).toBeInstanceOf(DbCartRepository);
+    expect((getServices().cart as unknown as { store: unknown }).store).toBeInstanceOf(
+      DbCartRepository
+    );
+  });
+
+  it("persists cart mutations across requests and repository instances without a DELETE /api/cart route", async () => {
+    const source = new RouteCartDataSource();
+    setCartRepository(new DbCartRepository(source));
+
+    const added = await postCartItem(
+      new Request("http://localhost/api/cart/items", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ variantId: VARIANT_ID, quantity: 2 })
+      })
+    );
+    expect(added.status).toBe(200);
+    const cookie = extractCartCookie(added);
+    const addedBody = (await added.json()) as {
+      data: { id: string; items: { quantity: number }[] };
+    };
+    expect(addedBody.data.items[0]?.quantity).toBe(2);
+    expect(source.carts.size).toBe(1);
+
+    // Simulate refreshing a new service instance backed by the same database.
+    setCartRepository(new DbCartRepository(source));
+    const fetched = await getCart(
+      new Request("http://localhost/api/cart", { headers: { cookie } })
+    );
+    expect(fetched.status).toBe(200);
+    const fetchedBody = (await fetched.json()) as { data: { id: string; items: unknown[] } };
+    expect(fetchedBody.data.id).toBe(addedBody.data.id);
+    expect(fetchedBody.data.items).toHaveLength(1);
+
+    const patched = await patchCartItem(
+      new Request(`http://localhost/api/cart/items/${VARIANT_ID}`, {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ quantity: 3 })
+      }),
+      params({ variantId: VARIANT_ID })
+    );
+    expect(patched.status).toBe(200);
+    expect((await patched.json()).data.quote.subtotal.amountMinor).toBe(7200);
+
+    const removed = await deleteCartItem(
+      new Request(`http://localhost/api/cart/items/${VARIANT_ID}`, {
+        method: "DELETE",
+        headers: { cookie }
+      }),
+      params({ variantId: VARIANT_ID })
+    );
+    expect(removed.status).toBe(200);
+    expect((await removed.json()).data.items).toEqual([]);
+    expect([...source.items.values()].flat()).toEqual([]);
+    expect(readdirSync(new URL("../cart/", import.meta.url)).sort()).toEqual(["items", "route.ts"]);
   });
 });
 

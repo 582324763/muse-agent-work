@@ -64,13 +64,27 @@ export interface StoredCart {
   updatedAt: string;
 }
 
+export interface CartTransactionResult<T> {
+  next: StoredCart;
+  result: T;
+}
+
 export interface CartRepository {
   getOrCreate(cartTokenHash: string): Promise<StoredCart>;
   save(cartTokenHash: string, cart: StoredCart): Promise<void>;
   clear(cartTokenHash: string): Promise<void>;
+  /**
+   * Optional atomic read-modify-write port. Transactional implementations hold
+   * the cart row lock from reading `current` through committing `next`, so
+   * concurrent mutations on the same token hash cannot lose updates.
+   */
+  withCartTransaction?<T>(
+    cartTokenHash: string,
+    work: (current: StoredCart) => Promise<CartTransactionResult<T>>
+  ): Promise<T>;
 }
 
-const CART_TTL_MS = 86_400_000;
+export const CART_TTL_MS = 86_400_000;
 
 function cloneProduct(product: CatalogProductRecord): CatalogProductRecord {
   return {
@@ -120,6 +134,7 @@ export class InMemoryCatalogRepository implements CatalogRepository {
 /** In-memory cart repository for unit tests and DB-free soft-launch runs. */
 export class InMemoryCartRepository implements CartRepository {
   private readonly carts = new Map<string, StoredCart>();
+  private readonly locks = new Map<string, Promise<void>>();
 
   constructor(private readonly now: () => Date = () => new Date()) {}
 
@@ -151,5 +166,30 @@ export class InMemoryCartRepository implements CartRepository {
 
   async clear(cartTokenHash: string): Promise<void> {
     this.carts.delete(cartTokenHash);
+  }
+
+  async withCartTransaction<T>(
+    cartTokenHash: string,
+    work: (current: StoredCart) => Promise<CartTransactionResult<T>>
+  ): Promise<T> {
+    const previous = this.locks.get(cartTokenHash) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.locks.set(cartTokenHash, current);
+    await previous;
+    try {
+      const stored = await this.getOrCreate(cartTokenHash);
+      const { next, result } = await work(stored);
+      this.carts.set(cartTokenHash, {
+        ...next,
+        items: next.items.map((item) => ({ ...item }))
+      });
+      return result;
+    } finally {
+      release();
+      if (this.locks.get(cartTokenHash) === current) this.locks.delete(cartTokenHash);
+    }
   }
 }

@@ -14,7 +14,12 @@ import {
   SOFT_LAUNCH_DISPLAY_RATE_VERSION,
   usdDisplayMoney
 } from "./money.js";
-import type { CartRepository, CatalogRepository, StoredCart } from "./repositories.js";
+import {
+  CART_TTL_MS,
+  type CartRepository,
+  type CatalogRepository,
+  type StoredCart
+} from "./repositories.js";
 
 /** Matches PositiveQuantitySchema.max(99) in @lumora/core/contracts. */
 const MAX_CART_QUANTITY = 99;
@@ -51,82 +56,113 @@ export class CartService {
     }
     assertSellableVariant(lookup.product.status, lookup.variant.active);
 
-    const stored = await this.store.getOrCreate(cartTokenHash);
-    const existing = stored.items.find((item) => item.variantId === parsed.variantId);
-    const nextQuantity = (existing?.quantity ?? 0) + parsed.quantity;
-    if (nextQuantity > MAX_CART_QUANTITY) {
-      throw new DomainError("VALIDATION_ERROR", {
-        fieldErrors: { quantity: ["Cart item quantity cannot exceed 99."] },
-        fieldIssueCodes: { quantity: ["VALIDATION_ERROR"] }
-      });
-    }
-    if (nextQuantity > lookup.variant.stockAvailable) {
-      throw new DomainError("INSUFFICIENT_STOCK", {
-        fieldErrors: {
-          quantity: [`Only ${lookup.variant.stockAvailable} available for this variant.`]
-        },
-        fieldIssueCodes: { quantity: ["INSUFFICIENT_STOCK"] }
-      });
-    }
+    return this.mutateCart(cartTokenHash, (stored) => {
+      const existing = stored.items.find((item) => item.variantId === parsed.variantId);
+      const nextQuantity = (existing?.quantity ?? 0) + parsed.quantity;
+      if (nextQuantity > MAX_CART_QUANTITY) {
+        throw new DomainError("VALIDATION_ERROR", {
+          fieldErrors: { quantity: ["Cart item quantity cannot exceed 99."] },
+          fieldIssueCodes: { quantity: ["VALIDATION_ERROR"] }
+        });
+      }
+      if (nextQuantity > lookup.variant.stockAvailable) {
+        throw new DomainError("INSUFFICIENT_STOCK", {
+          fieldErrors: {
+            quantity: [`Only ${lookup.variant.stockAvailable} available for this variant.`]
+          },
+          fieldIssueCodes: { quantity: ["INSUFFICIENT_STOCK"] }
+        });
+      }
 
-    const items = existing
-      ? stored.items.map((item) =>
-          item.variantId === parsed.variantId ? { ...item, quantity: nextQuantity } : item
-        )
-      : [...stored.items, { variantId: parsed.variantId, quantity: parsed.quantity }];
-    return this.persistAndBuild(cartTokenHash, stored, items);
+      const items = existing
+        ? stored.items.map((item) =>
+            item.variantId === parsed.variantId ? { ...item, quantity: nextQuantity } : item
+          )
+        : [...stored.items, { variantId: parsed.variantId, quantity: parsed.quantity }];
+      return { ...stored, items };
+    });
   }
 
   async updateItem(cartTokenHash: string, variantId: string, input: unknown): Promise<Cart> {
     const parsedVariantId = parseWithDomainError(OpaqueIdSchema, variantId);
     const parsed = parseWithDomainError(UpdateCartItemInputSchema, input);
-    const stored = await this.store.getOrCreate(cartTokenHash);
-    if (!stored.items.some((item) => item.variantId === parsedVariantId)) {
-      throw new DomainError("CART_ITEM_NOT_FOUND");
-    }
+    // Read-only catalog prefetch outside the cart transaction avoids checking out
+    // a second pool connection while holding the cart row lock.
     const lookup = await this.catalog.findVariantById(parsedVariantId);
-    if (!lookup) throw new DomainError("CART_ITEM_NOT_FOUND");
-    assertSellableVariant(lookup.product.status, lookup.variant.active);
-    if (parsed.quantity > lookup.variant.stockAvailable) {
-      throw new DomainError("INSUFFICIENT_STOCK", {
-        fieldErrors: {
-          quantity: [`Only ${lookup.variant.stockAvailable} available for this variant.`]
-        },
-        fieldIssueCodes: { quantity: ["INSUFFICIENT_STOCK"] }
-      });
-    }
-    const items = stored.items.map((item) =>
-      item.variantId === parsedVariantId ? { ...item, quantity: parsed.quantity } : item
-    );
-    return this.persistAndBuild(cartTokenHash, stored, items);
+
+    return this.mutateCart(cartTokenHash, (stored) => {
+      if (!stored.items.some((item) => item.variantId === parsedVariantId)) {
+        throw new DomainError("CART_ITEM_NOT_FOUND");
+      }
+      if (!lookup) throw new DomainError("CART_ITEM_NOT_FOUND");
+      assertSellableVariant(lookup.product.status, lookup.variant.active);
+      if (parsed.quantity > lookup.variant.stockAvailable) {
+        throw new DomainError("INSUFFICIENT_STOCK", {
+          fieldErrors: {
+            quantity: [`Only ${lookup.variant.stockAvailable} available for this variant.`]
+          },
+          fieldIssueCodes: { quantity: ["INSUFFICIENT_STOCK"] }
+        });
+      }
+      return {
+        ...stored,
+        items: stored.items.map((item) =>
+          item.variantId === parsedVariantId ? { ...item, quantity: parsed.quantity } : item
+        )
+      };
+    });
   }
 
   async removeItem(cartTokenHash: string, variantId: string): Promise<Cart> {
     const parsedVariantId = parseWithDomainError(OpaqueIdSchema, variantId);
-    const stored = await this.store.getOrCreate(cartTokenHash);
-    if (!stored.items.some((item) => item.variantId === parsedVariantId)) {
-      throw new DomainError("CART_ITEM_NOT_FOUND");
-    }
-    const items = stored.items.filter((item) => item.variantId !== parsedVariantId);
-    return this.persistAndBuild(cartTokenHash, stored, items);
+
+    return this.mutateCart(cartTokenHash, (stored) => {
+      if (!stored.items.some((item) => item.variantId === parsedVariantId)) {
+        throw new DomainError("CART_ITEM_NOT_FOUND");
+      }
+      return {
+        ...stored,
+        items: stored.items.filter((item) => item.variantId !== parsedVariantId)
+      };
+    });
   }
 
   async clear(cartTokenHash: string): Promise<Cart> {
+    if (this.store.withCartTransaction) {
+      return this.mutateCart(cartTokenHash, (stored) => ({
+        ...stored,
+        items: [],
+        expiresAt: new Date(this.now().getTime() + CART_TTL_MS).toISOString()
+      }));
+    }
     await this.store.clear(cartTokenHash);
     return this.buildCart(await this.store.getOrCreate(cartTokenHash));
   }
 
-  private async persistAndBuild(
+  /**
+   * Runs `compute` against the current stored cart inside a single atomic
+   * read-modify-write when the repository supports it, then recomputes the
+   * contract Cart DTO from the catalog after commit/rollback.
+   */
+  private async mutateCart(
     cartTokenHash: string,
-    stored: StoredCart,
-    items: StoredCart["items"]
+    compute: (current: StoredCart) => StoredCart
   ): Promise<Cart> {
-    const updated: StoredCart = {
-      ...stored,
-      items,
+    const stamp = (current: StoredCart): StoredCart => ({
+      ...current,
       updatedAt: this.now().toISOString()
-    };
-    await this.store.save(cartTokenHash, updated);
+    });
+    const updated = this.store.withCartTransaction
+      ? await this.store.withCartTransaction(cartTokenHash, async (current) => {
+          const next = stamp(compute(current));
+          return { next, result: next };
+        })
+      : await (async () => {
+          const current = await this.store.getOrCreate(cartTokenHash);
+          const next = stamp(compute(current));
+          await this.store.save(cartTokenHash, next);
+          return next;
+        })();
     return this.buildCart(updated);
   }
 
