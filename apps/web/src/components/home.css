@@ -1,0 +1,161 @@
+/* T201 homepage layout helpers. All colors and spacing resolve through packages/ui tokens. */
+
+.home-hero {
+  background-color: var(--color-surface-warm);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.home-hero__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  padding-block: var(--space-12);
+}
+
+@media (min-width: 768px) {
+  .home-hero__inner {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: center;
+    gap: var(--space-10);
+    padding-block: var(--space-24);
+  }
+}
+
+.home-hero__eyebrow {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-hero__title {
+  margin: var(--space-3) 0 var(--space-4);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.home-hero__body {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+.home-hero__checkout {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-hero__visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background-color: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.home-hero__visual svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+}
+
+.home-hero__caption {
+  margin: var(--space-3) 0 0;
+  color: var(--color-ink-secondary);
+  text-align: center;
+}
+
+.home-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+.home-section-header h2 {
+  margin: 0;
+  color: var(--color-ink);
+}
+
+.home-section-header p {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-card-link {
+  display: block;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.home-card-link:hover {
+  color: var(--color-brand-primary-hover);
+}
+
+.home-card-link:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.home-card-link__title {
+  margin: 0;
+}
+
+.home-t202-note {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-product__visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-surface-muted);
+}
+
+.home-product__visual svg {
+  display: block;
+  width: 56%;
+  height: auto;
+  max-width: 100%;
+  color: var(--color-brand-primary-hover);
+}
+
+.home-product__price {
+  margin: 0;
+  font-size: var(--text-h3-size);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.home-product__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-product__note {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+
+.home-trust__checkout {
+  margin: var(--space-6) 0 0;
+  color: var(--color-ink-secondary);
+}

@@ -205,5 +205,106 @@
       "localeValue": "English · USD",
       "localeNote": "More languages and currencies coming soon"
     }
+  },
+  "home": {
+    "metadata": {
+      "title": "Lumora | Home Objects Catalog Preview",
+      "description": "Browse Lumora home scents, storage and desk objects in an en-US catalog with USD display prices. Checkout Coming soon."
+    },
+    "skipLink": "Skip to content",
+    "header": {
+      "brand": "Lumora",
+      "announcement": "Catalog preview · USD display only · Checkout Coming soon",
+      "mainNavLabel": "Main",
+      "nav": [
+        { "label": "Shop", "href": "#featured" },
+        { "label": "Scents", "href": "#category-scents" },
+        { "label": "Storage", "href": "#category-storage" },
+        { "label": "Desk", "href": "#category-desk" }
+      ],
+      "searchLabel": "Search",
+      "searchTitle": "Search",
+      "searchPlaceholder": "Search products",
+      "accountLabel": "Account",
+      "cartLabel": "Cart",
+      "cartTitle": "Cart",
+      "menuLabel": "Open menu",
+      "menuTitle": "Menu",
+      "localeValue": "English · USD",
+      "localeNote": "More languages and currencies coming soon",
+      "drawerCloseLabel": "Close dialog",
+      "drawerLinks": [],
+      "placeholderNote": "Catalog preview: search and account controls are inactive placeholders."
+    },
+    "footer": {
+      "subscribeTitle": "Catalog preview",
+      "subscribeDescription": "A browse-only preview. No email is collected, no orders are created, and checkout is Coming soon.",
+      "columns": [
+        {
+          "id": "catalog",
+          "label": "Catalog",
+          "links": [
+            { "label": "Featured objects", "href": "#featured" },
+            { "label": "Categories", "href": "#categories" },
+            { "label": "About this preview", "href": "#trust" }
+          ]
+        }
+      ],
+      "copyright": "© 2026 Lumora",
+      "payments": [],
+      "paymentsLabel": "Accepted payment methods",
+      "domain": "Catalog preview",
+      "localeValue": "English · USD",
+      "localeNote": "More languages and currencies coming soon"
+    },
+    "hero": {
+      "eyebrow": "HOME OBJECTS · CATALOG PREVIEW",
+      "title": "Small objects for a calmer everyday",
+      "body": "Explore home scents, storage and desk pieces in a quiet, browse-only catalog. Prices are shown in USD for display.",
+      "primaryCta": "Explore featured objects",
+      "checkoutNote": "Checkout · Coming soon",
+      "visualLabel": "Decorative still-life of warm neutral vessels and a folded linen cloth",
+      "visualCaption": "Warm Glow · Quiet Order · Tactile Calm"
+    },
+    "categories": {
+      "title": "Browse by category",
+      "description": "Three collections from the catalog service.",
+      "eyebrow": "COLLECTION",
+      "t202Note": "Collection page planned (T202)"
+    },
+    "featured": {
+      "title": "Featured objects",
+      "description": "A selection from the current catalog.",
+      "priceNote": "USD catalog display price · not a confirmed final price",
+      "taxNote": "Taxes and shipping are not calculated in this preview.",
+      "emptyTitle": "No featured objects available right now",
+      "emptyBody": "The catalog service returned no in-stock items. Please check back later.",
+      "inStock": "In stock",
+      "soldOut": "Sold out",
+      "availableCount": "{count} available",
+      "imageAlt": "{title} catalog illustration"
+    },
+    "trust": {
+      "title": "What this preview offers",
+      "description": "Verifiable facts about the current catalog, not policy or certification claims.",
+      "items": [
+        {
+          "id": "browse",
+          "title": "Open catalog browsing",
+          "body": "Public en-US catalog with USD display prices and stock availability read from the catalog service."
+        },
+        {
+          "id": "no-transactions",
+          "title": "No transactions",
+          "body": "Checkout shows Coming soon. No address, payment or tax forms are shown, and no orders are created."
+        },
+        {
+          "id": "no-account",
+          "title": "Browse without an account",
+          "body": "No sign-up is required and this page collects no personal data or email address."
+        }
+      ],
+      "checkoutNote": "Checkout · Coming soon"
+    }
   }
 }
