@@ -291,6 +291,8 @@
 | 结账 | `/[locale]/checkout`、`/[locale]/checkout/success`、`/[locale]/checkout/cancel` | 游客结账（免注册）：联系与地址表单（email / firstName / lastName / address1 / address2 / city / state / postalCode / phone；必填、格式规则、zod 错误映射、失败重试见 §3.15，邮编按国家配置，US 支持 5 位 ZIP 与 ZIP+4）→ 配送方式 → 订单摘要（金额全部来自服务端，前端不可信）→ 提交由服务端创建 Checkout Session 并跳转 **Stripe Checkout 托管收银台**（T301；卡号/CVC/有效期由 Stripe 收集，本站不渲染、不收集、不校验卡字段；Session 创建失败保留表单可重试，支付失败/取消回 `cancel` 页可重试）→ 成功页显示订单号、金额与邮件送达提示；取消页提供返回购物车/重试；税额由 Stripe Tax 自动计算，不可用时按 D6 美国州税率表兜底（与 Stripe Tax 不叠加）；Cookie 同意横幅由 W5 管理，不与结账 CTA 重叠 | W1 UI（T207）+ W3 交易 |
 | 法务页 | `/[locale]/legal/privacy`、`/[locale]/legal/terms`、`/[locale]/legal/refund`、`/[locale]/legal/shipping`、`/[locale]/legal/cookie`、`/[locale]/legal/faq`、`/[locale]/legal/contact` | 对应下方 7 页映射表的页面文件（`apps/web/src/app/[locale]/(legal)/legal/<slug>/page.tsx`，路由组 `(legal)` 不出现在 URL）；统一长文版式：最大行宽 720px、`text-body-lg`、1.6 行高、H2 锚点目录、最后更新日期；Header/Footer 可达，移动端目录折叠 | W5 内容（T401）/ W1 版式与导航 |
 
+> **T203 W1 软上线落点说明**：PDP 图集/主图、标题与描述、T104 契约 `options` 驱动的变体选择、USD 目录展示价、库存与数量选择、面包屑、骨架屏与未知/非法标识页内空态已落地；图片沿用 T201-F1/T202 双 sentinel 同源守卫，种子 CDN 图被拒时回退本地矢量占位。加购按钮在 T204 购物车落地前仅作占位提示（明示未入车，不写购物车、不发订单/支付请求）；Accordion、相关商品、JSON-LD 与真实加购流程按各自归属（T204/T206/T403）后续补齐，未知标识是否改为 HTTP 404 待 T403 裁决。
+
 法务路由 7 页 URL ↔ 文件路径一一对应（W5/T401；路由组 `(legal)` 不出现在 URL；页脚入口与 §3.5 一致，Support 与 Legal 不重复挂链接）：
 
 | # | URL（公开路由） | 页面文件（`apps/web/src/` 下） | 页脚入口 |
