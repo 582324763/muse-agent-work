@@ -17,7 +17,12 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm lint && pnpm typecheck && pnpm format:check"
+    "check": "pnpm lint && pnpm typecheck && pnpm format:check",
+    "db:migrate": "node packages/db/scripts/migrate.mjs",
+    "db:seed": "node packages/db/scripts/seed.mjs",
+    "db:probe": "node packages/db/scripts/probe-transaction.mjs",
+    "db:check": "node --test packages/db/tests/migration-contract.test.mjs packages/db/tests/drizzle-schema.test.mjs packages/db/tests/manifest-contract.test.mjs",
+    "db:verify": "node packages/db/scripts/verify-runtime.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.20.0",
