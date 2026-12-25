@@ -35,6 +35,7 @@ test("package manifest follows workspace naming and is private ESM", () => {
 
 test("all manifest dependency versions are exact pins without ^ or ~", () => {
   assert.deepEqual(manifest.dependencies, {
+    "@lumora/core": "workspace:*",
     "drizzle-orm": "0.38.3",
     pg: "8.13.1"
   });
@@ -44,6 +45,11 @@ test("all manifest dependency versions are exact pins without ^ or ~", () => {
   assert.equal(manifest.devDependencies.typescript, rootPackage.devDependencies.typescript);
   assert.equal(manifest.devDependencies.eslint, rootPackage.devDependencies.eslint);
 
+  // "@lumora/core" is a workspace-internal package; it must stay on the
+  // workspace protocol instead of an exact registry pin. All external
+  // dependencies (drizzle-orm, pg, dev tooling) remain exact-pinned.
+  const workspaceDependencies = new Set(["@lumora/core"]);
+
   for (const section of [
     "dependencies",
     "devDependencies",
@@ -51,6 +57,10 @@ test("all manifest dependency versions are exact pins without ^ or ~", () => {
     "optionalDependencies"
   ]) {
     for (const [name, version] of Object.entries(manifest[section] ?? {})) {
+      if (section === "dependencies" && workspaceDependencies.has(name)) {
+        assert.equal(version, "workspace:*", `${section}.${name} must stay a workspace:* link`);
+        continue;
+      }
       assert.match(version, EXACT_SEMVER, `${section}.${name} must be an exact pinned version`);
       assert.doesNotMatch(version, /[~^]|latest|workspace:|npm:/);
     }

@@ -147,6 +147,9 @@ importers:
       '@lumora/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lumora/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       next:
         specifier: 15.1.7
         version: 15.1.7(@babel/core@7.29.21)(react-dom@19.0.0(react@19.0.0))(react@19.0.0)
@@ -181,6 +184,9 @@ importers:
       typescript:
         specifier: 5.7.3
         version: 5.7.3
+      vitest:
+        specifier: 2.1.9
+        version: 2.1.9(@types/node@22.13.4)
 
   packages/config:
     dependencies:
@@ -210,6 +216,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@lumora/core':
+        specifier: workspace:*
+        version: link:../core
       drizzle-orm:
         specifier: 0.38.3
         version: 0.38.3(@types/pg@8.11.11)(@types/react@19.0.8)(pg@8.13.1)(react@19.0.0)

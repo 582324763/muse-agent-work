@@ -45,6 +45,7 @@ export function assertOrderNumber(orderNumber: string): string {
 
 export interface CatalogVariant {
   id: string;
+  productId: string;
   sku: string;
   title: string;
   options: Record<string, string>;
@@ -55,6 +56,8 @@ export interface CatalogVariant {
   reserved: number;
   available: number;
   lowStockThreshold: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CatalogProduct {
@@ -62,34 +65,44 @@ export interface CatalogProduct {
   slug: string;
   title: string;
   description: string;
+  categoryId: string;
   categorySlug: string;
   categoryName: string;
   status: "draft" | "active" | "archived";
   seoTitle: string | null;
   seoDescription: string | null;
-  images: { id: string; r2Key: string; url: string; alt: string; sortOrder: number }[];
+  createdAt: string;
+  updatedAt: string;
+  images: {
+    id: string;
+    productId: string;
+    r2Key: string;
+    url: string;
+    alt: string;
+    sortOrder: number;
+  }[];
   variants: CatalogVariant[];
 }
 
-/** Read-only active catalog join (20 seeded products / 20 variants / 3 categories). */
-export async function listActiveCatalog(categorySlug?: string): Promise<CatalogProduct[]> {
-  const { db } = getPool();
-  const productRows = await db
-    .select({
-      product: products,
-      category: categories
-    })
-    .from(products)
-    .innerJoin(categories, eq(products.categoryId, categories.id))
-    .where(
-      categorySlug
-        ? and(eq(products.status, "active"), eq(categories.slug, categorySlug))
-        : eq(products.status, "active")
-    )
-    .orderBy(asc(categories.sortOrder), asc(products.slug));
+export interface CatalogCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
+type CatalogProductRow = {
+  product: typeof products.$inferSelect;
+  category: typeof categories.$inferSelect;
+};
+
+async function loadCatalogDetails(productRows: CatalogProductRow[]): Promise<CatalogProduct[]> {
   if (productRows.length === 0) return [];
 
+  const { db } = getPool();
   const productIds = productRows.map((row) => row.product.id);
   const [variantRows, imageRows] = await Promise.all([
     db
@@ -122,6 +135,7 @@ export async function listActiveCatalog(categorySlug?: string): Promise<CatalogP
     const reserved = inventory?.reserved ?? 0;
     const entry: CatalogVariant = {
       id: variant.id,
+      productId: variant.productId,
       sku: variant.sku,
       title: variant.title,
       options: variant.options,
@@ -131,7 +145,9 @@ export async function listActiveCatalog(categorySlug?: string): Promise<CatalogP
       onHand,
       reserved,
       available: onHand - reserved,
-      lowStockThreshold: inventory?.lowStockThreshold ?? 0
+      lowStockThreshold: inventory?.lowStockThreshold ?? 0,
+      createdAt: variant.createdAt.toISOString(),
+      updatedAt: variant.updatedAt.toISOString()
     };
     const list = variantsByProduct.get(variant.productId) ?? [];
     list.push(entry);
@@ -143,6 +159,7 @@ export async function listActiveCatalog(categorySlug?: string): Promise<CatalogP
     const list = imagesByProduct.get(image.productId) ?? [];
     list.push({
       id: image.id,
+      productId: image.productId,
       r2Key: image.r2Key,
       url: image.url,
       alt: image.alt,
@@ -156,13 +173,82 @@ export async function listActiveCatalog(categorySlug?: string): Promise<CatalogP
     slug: product.slug,
     title: product.title,
     description: product.description,
+    categoryId: product.categoryId,
     categorySlug: category.slug,
     categoryName: category.name,
     status: product.status,
     seoTitle: product.seoTitle,
     seoDescription: product.seoDescription,
+    createdAt: product.createdAt.toISOString(),
+    updatedAt: product.updatedAt.toISOString(),
     images: imagesByProduct.get(product.id) ?? [],
     variants: variantsByProduct.get(product.id) ?? []
+  }));
+}
+
+/** Read-only active catalog join (20 seeded products / 20 variants / 3 categories). */
+export async function listActiveCatalog(categorySlug?: string): Promise<CatalogProduct[]> {
+  const { db } = getPool();
+  const productRows = await db
+    .select({
+      product: products,
+      category: categories
+    })
+    .from(products)
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(
+      categorySlug
+        ? and(eq(products.status, "active"), eq(categories.slug, categorySlug))
+        : eq(products.status, "active")
+    )
+    .orderBy(asc(categories.sortOrder), asc(products.slug));
+  return loadCatalogDetails(productRows);
+}
+
+/** Read-only active product by slug (returns null when absent or not active). */
+export async function getActiveCatalogBySlug(slug: string): Promise<CatalogProduct | null> {
+  const { db } = getPool();
+  const productRows = await db
+    .select({ product: products, category: categories })
+    .from(products)
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(and(eq(products.slug, slug), eq(products.status, "active")))
+    .limit(1);
+  const result = await loadCatalogDetails(productRows);
+  return result[0] ?? null;
+}
+
+/** Read-only product containing a variant id (any status; callers enforce availability). */
+export async function getCatalogProductByVariantId(
+  variantId: string
+): Promise<CatalogProduct | null> {
+  const { db } = getPool();
+  const productRows = await db
+    .select({ product: products, category: categories })
+    .from(productVariants)
+    .innerJoin(products, eq(productVariants.productId, products.id))
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(eq(productVariants.id, variantId))
+    .limit(1);
+  const result = await loadCatalogDetails(productRows);
+  return result[0] ?? null;
+}
+
+/** Read-only public category list ordered by sortOrder then slug. */
+export async function listCategories(): Promise<CatalogCategory[]> {
+  const { db } = getPool();
+  const rows = await db
+    .select()
+    .from(categories)
+    .orderBy(asc(categories.sortOrder), asc(categories.slug));
+  return rows.map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    sortOrder: row.sortOrder,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString()
   }));
 }
 
