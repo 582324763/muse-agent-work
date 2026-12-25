@@ -111,6 +111,8 @@ describe("StripeTaxEstimateProvider", () => {
     expect(body.get("currency")).toBe("usd");
     expect(body.has("tax_behavior")).toBe(false);
     expect([...body.keys()].filter((key) => key.startsWith("discounts"))).toEqual([]);
+    expect(body.get("customer_details[address_source]")).toBe("shipping");
+    expect(body.get("customer_details[address][country]")).toBe("US");
     expect(body.get("line_items[0][amount]")).toBe("2000");
     expect(body.get("line_items[0][quantity]")).toBe("1");
     expect(body.get("line_items[0][tax_behavior]")).toBe("exclusive");

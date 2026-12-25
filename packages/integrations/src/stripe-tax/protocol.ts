@@ -19,6 +19,8 @@ import {
 export const STRIPE_TAX_CALCULATION_PATH = "/v1/tax/calculations" as const;
 export const STRIPE_TAX_CURRENCY = "usd" as const;
 export const STRIPE_TAX_BEHAVIOR = "exclusive" as const;
+/** Core `destination` is the shipping address; Stripe requires `address_source=shipping`. */
+export const STRIPE_TAX_ADDRESS_SOURCE = "shipping" as const;
 
 export interface StripeTaxLineItemParam {
   amount: number;
@@ -29,6 +31,7 @@ export interface StripeTaxLineItemParam {
 export interface StripeTaxCalculationParams {
   currency: "usd";
   customer_details: {
+    address_source: "shipping";
     address: {
       country: string;
       state: string;
@@ -118,6 +121,7 @@ export function toStripeTaxCalculationParams(
   return {
     currency: STRIPE_TAX_CURRENCY,
     customer_details: {
+      address_source: STRIPE_TAX_ADDRESS_SOURCE,
       address: {
         country: req.destination.country,
         state: req.destination.state,
@@ -135,6 +139,7 @@ export function encodeStripeTaxCalculationParams(
 ): URLSearchParams {
   const body = new URLSearchParams();
   body.set("currency", params.currency);
+  body.set("customer_details[address_source]", params.customer_details.address_source);
   body.set("customer_details[address][country]", params.customer_details.address.country);
   body.set("customer_details[address][state]", params.customer_details.address.state);
   body.set("customer_details[address][postal_code]", params.customer_details.address.postal_code);

@@ -40,6 +40,7 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     expect(params.currency).toBe("usd");
     expect("tax_behavior" in params).toBe(false);
     expect("discounts" in params).toBe(false);
+    expect(params.customer_details.address_source).toBe("shipping");
     expect(params.customer_details.address).toEqual({
       country: "US",
       state: "CA",
@@ -52,6 +53,7 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     expect(body.get("currency")).toBe("usd");
     expect(body.has("tax_behavior")).toBe(false);
     expect([...body.keys()].filter((key) => key.startsWith("discounts"))).toEqual([]);
+    expect(body.get("customer_details[address_source]")).toBe("shipping");
     expect(body.get("customer_details[address][country]")).toBe("US");
     expect(body.get("customer_details[address][state]")).toBe("CA");
     expect(body.get("customer_details[address][postal_code]")).toBe("94105");
@@ -60,6 +62,49 @@ describe("Stripe Tax Calculation protocol mapping (contract v2)", () => {
     expect(body.get("line_items[0][tax_behavior]")).toBe("exclusive");
     expect(body.get("shipping_cost[amount]")).toBe("600");
     expect(body.get("shipping_cost[tax_behavior]")).toBe("exclusive");
+  });
+
+  it("always sends address_source with customer_details[address] and companion fields", () => {
+    const requests = [
+      TAX_REQUEST,
+      { ...TAX_REQUEST, shippingMinor: 0 },
+      buildDiscountAllocationBundle({
+        currency: "USD",
+        lines: [
+          { variantId: "variant-a", lineSubtotalMinor: 1000 },
+          { variantId: "variant-b", lineSubtotalMinor: 2300 }
+        ],
+        discountMinor: 400,
+        destination: { country: "US", state: "CA", postalCode: "94105" },
+        shippingMinor: 600,
+        pricingConfigVersion: "pcv-stripe-1"
+      }).taxEstimateRequestV2
+    ];
+    const bodies = requests.map((request) =>
+      encodeStripeTaxCalculationParams(toStripeTaxCalculationParams(request))
+    );
+    for (const body of bodies) {
+      expect(body.get("currency")).toBe("usd");
+      expect(body.get("customer_details[address_source]")).toBe("shipping");
+      expect(body.get("customer_details[address][country]")).toBe("US");
+      expect(body.get("customer_details[address][state]")).toBe("CA");
+      expect(body.get("customer_details[address][postal_code]")).toBe("94105");
+      expect(body.has("line_items[0][amount]")).toBe(true);
+      expect(Number(body.get("line_items[0][amount]"))).toBeGreaterThan(0);
+    }
+
+    expect([...bodies[0]!.keys()].sort()).toEqual([
+      "currency",
+      "customer_details[address][country]",
+      "customer_details[address][postal_code]",
+      "customer_details[address][state]",
+      "customer_details[address_source]",
+      "line_items[0][amount]",
+      "line_items[0][quantity]",
+      "line_items[0][tax_behavior]",
+      "shipping_cost[amount]",
+      "shipping_cost[tax_behavior]"
+    ]);
   });
 
   it("consumes core Hamilton multi-line allocation without recomputing discounts", () => {
