@@ -593,6 +593,7 @@
       "taxNote": "Taxes and shipping are not calculated in this preview.",
       "noOrderNote": "No orders, payments or reservations are created.",
       "checkoutNote": "Checkout · Coming soon",
+      "checkoutActionLabel": "Checkout · Coming soon (no payment or orders)",
       "viewCart": "View full cart"
     },
     "error": {
@@ -625,5 +626,13 @@
       "addError": "Could not add this item to your cart: {message}",
       "addSuccess": "Added to your cart."
     }
+  },
+  "checkout": {
+    "metadata": {
+      "title": "Lumora | Checkout Coming Soon",
+      "description": "Checkout is Coming soon. No address, shipping, tax or payment forms are shown and no orders are created."
+    },
+    "skipLink": "Skip to content",
+    "comingSoon": "Coming soon"
   }
 }

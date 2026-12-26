@@ -8,6 +8,7 @@ import { formatUsdMinor, useCart } from "./cart-context";
 import { formatTemplate, t } from "./home-i18n";
 
 const CART_PATH = "/en/cart";
+const CHECKOUT_PATH = "/en/checkout";
 const COLLECTIONS_PATH = "/en/collections";
 
 export function CartDrawerSkeleton() {
@@ -117,9 +118,13 @@ export function CartDrawerContent({
             <p className="lumora-text-sm cart-summary__note">{t("cart.summary.priceNote")}</p>
             <p className="lumora-text-sm cart-summary__note">{t("cart.summary.taxNote")}</p>
             <p className="lumora-text-sm cart-summary__note">{t("cart.summary.noOrderNote")}</p>
-            <p className="cart-summary__coming-soon" role="note">
+            <a
+              href={CHECKOUT_PATH}
+              className={buttonClassName({ variant: "outline", size: "md", fullWidth: true })}
+              aria-label={t("cart.summary.checkoutActionLabel")}
+            >
               {t("cart.summary.checkoutNote")}
-            </p>
+            </a>
             <a
               href={CART_PATH}
               className={buttonClassName({ variant: "outline", size: "md", fullWidth: true })}
