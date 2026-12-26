@@ -10,7 +10,8 @@ export default tseslint.config(
       "**/dist/**",
       "**/.turbo/**",
       "**/coverage/**",
-      "pnpm-lock.yaml"
+      "pnpm-lock.yaml",
+      "**/test-results/**"
     ]
   },
   js.configs.recommended,
