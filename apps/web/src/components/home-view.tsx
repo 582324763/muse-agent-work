@@ -8,12 +8,13 @@ import {
   CardText,
   CardTitle
 } from "../../../../packages/ui/src/components/card";
-import { Footer, type FooterContent } from "../../../../packages/ui/src/components/footer";
-import { Header, type HeaderContent } from "../../../../packages/ui/src/components/header";
-import { Container, Grid, Layout, Section } from "../../../../packages/ui/src/components/layout";
+import type { FooterContent } from "../../../../packages/ui/src/components/footer";
+import type { HeaderContent } from "../../../../packages/ui/src/components/header";
+import { Container, Grid, Section } from "../../../../packages/ui/src/components/layout";
 import "../../../../packages/ui/src/styles.css";
 import type { HomeCatalogData } from "./home-catalog-data";
 import { formatTemplate, getFooterColumns, getNavItems, getTrustItems, t } from "./home-i18n";
+import { StorefrontShell } from "./storefront-shell";
 import "./home.css";
 
 /** T205 locks en-US for the soft launch; no other locale prefix is shipped. */
@@ -125,10 +126,11 @@ export function HomeView({ data }: HomeViewProps) {
   const trustItems = getTrustItems("home.trust.items");
 
   return (
-    <Layout
+    <StorefrontShell
       skipLinkLabel={t("home.skipLink")}
-      header={<Header content={buildHeaderContent()} brandHref={LOCALE_PREFIX} />}
-      footer={<Footer content={buildFooterContent()} />}
+      headerContent={buildHeaderContent()}
+      brandHref={LOCALE_PREFIX}
+      footerContent={buildFooterContent()}
     >
       {/* LCP element: server-rendered hero H1 ("Small objects for a calmer everyday"), no image dependency. */}
       <section className="home-hero" aria-labelledby="home-hero-title">
@@ -279,6 +281,6 @@ export function HomeView({ data }: HomeViewProps) {
           <p className="lumora-text-sm home-trust__checkout">{t("home.trust.checkoutNote")}</p>
         </Container>
       </Section>
-    </Layout>
+    </StorefrontShell>
   );
 }

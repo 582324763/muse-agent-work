@@ -491,9 +491,7 @@
       "increase": "Increase quantity"
     },
     "cart": {
-      "addLabel": "Add to Cart",
-      "pendingNote": "Cart is coming in T204; no item is added yet.",
-      "notAddedNotice": "Nothing was added: the cart arrives in T204. Checkout is Coming soon."
+      "addLabel": "Add to Cart"
     },
     "description": {
       "title": "Description"
@@ -506,6 +504,126 @@
       "title": "Object not found",
       "body": "This object is not in the current catalog. Browse all available objects instead.",
       "action": "Browse all objects"
+    }
+  },
+  "cart": {
+    "metadata": {
+      "title": "Lumora | Your Cart",
+      "description": "Review selected items with USD catalog display prices. Checkout Coming soon; no orders are created."
+    },
+    "skipLink": "Skip to content",
+    "breadcrumb": {
+      "label": "Breadcrumb",
+      "home": "Home",
+      "current": "Cart"
+    },
+    "header": {
+      "brand": "Lumora",
+      "announcement": "Catalog preview · USD display only · Checkout Coming soon",
+      "mainNavLabel": "Main",
+      "nav": [
+        { "label": "Shop", "href": "/en/collections" },
+        { "label": "Scents", "href": "/en/collections/scents" },
+        { "label": "Storage", "href": "/en/collections/storage" },
+        { "label": "Desk", "href": "/en/collections/desk" }
+      ],
+      "searchLabel": "Search",
+      "searchTitle": "Search",
+      "searchPlaceholder": "Search products",
+      "accountLabel": "Account",
+      "cartLabel": "Cart",
+      "cartTitle": "Cart",
+      "menuLabel": "Open menu",
+      "menuTitle": "Menu",
+      "localeNote": "en-US catalog · USD display only",
+      "drawerCloseLabel": "Close dialog",
+      "placeholderNote": "Catalog preview: search and account controls are inactive placeholders."
+    },
+    "footer": {
+      "subscribeTitle": "Catalog preview",
+      "subscribeDescription": "A browse-only preview. No email is collected, no orders are created, and checkout is Coming soon.",
+      "columns": [
+        {
+          "id": "catalog",
+          "label": "Catalog",
+          "links": [
+            { "label": "All objects", "href": "/en/collections" },
+            { "label": "Home Scents", "href": "/en/collections/scents" },
+            { "label": "Home Storage", "href": "/en/collections/storage" },
+            { "label": "Desk Objects", "href": "/en/collections/desk" }
+          ]
+        }
+      ],
+      "copyright": "© 2026 Lumora",
+      "payments": [],
+      "domain": "Catalog preview",
+      "localeNote": "en-US catalog · USD display only"
+    },
+    "title": "Your cart",
+    "subtitle": "Review your selected items. USD catalog display prices only; no orders are created.",
+    "loading": {
+      "label": "Loading your cart"
+    },
+    "empty": {
+      "title": "Your cart is empty",
+      "body": "Browse the catalog and add an item to see it here.",
+      "action": "Continue shopping"
+    },
+    "line": {
+      "listLabel": "Cart items",
+      "unitPriceLabel": "Unit price",
+      "subtotalLabel": "Line subtotal",
+      "remove": "Remove {title} from cart",
+      "removeLabel": "Remove",
+      "pendingLabel": "Updating cart…",
+      "quantityGroup": "Quantity for {title}",
+      "decrease": "Decrease quantity of {title}",
+      "increase": "Increase quantity of {title}",
+      "quantityLabel": "Quantity of {title}",
+      "imageAlt": "{title} catalog illustration",
+      "sku": "SKU {sku}"
+    },
+    "summary": {
+      "title": "Catalog summary",
+      "itemCountSingular": "{count} item",
+      "itemCountPlural": "{count} items",
+      "subtotalLabel": "Items subtotal",
+      "totalLabel": "Catalog total",
+      "priceNote": "USD catalog display prices · not a confirmed final price",
+      "taxNote": "Taxes and shipping are not calculated in this preview.",
+      "noOrderNote": "No orders, payments or reservations are created.",
+      "checkoutNote": "Checkout · Coming soon",
+      "viewCart": "View full cart"
+    },
+    "error": {
+      "title": "We could not load your cart",
+      "body": "We could not load your cart right now. Please try again.",
+      "retry": "Try again",
+      "dismiss": "Dismiss error",
+      "staleItems": "Some items are no longer available and were removed from your cart."
+    },
+    "announcement": {
+      "added": "Added {title} to your cart.",
+      "updated": "Updated quantity for {title}.",
+      "removed": "Removed {title} from your cart."
+    },
+    "errors": {
+      "UNAUTHENTICATED": "Your cart session was not recognized. Please try again or refresh the page.",
+      "VARIANT_NOT_FOUND": "The selected variant was not found in the catalog.",
+      "PRODUCT_UNAVAILABLE": "This product is currently unavailable.",
+      "INSUFFICIENT_STOCK": "Insufficient stock for the requested quantity.",
+      "CART_ITEM_NOT_FOUND": "This item is no longer in your cart. The cart will be refreshed.",
+      "VALIDATION_ERROR": "One or more cart values are invalid.",
+      "BAD_REQUEST": "The cart request could not be parsed.",
+      "RATE_LIMITED": "Too many requests. Please try again later.",
+      "INTERNAL_ERROR": "An unexpected error occurred. Please try again.",
+      "NETWORK_ERROR": "Could not reach the cart service. Please check your connection and try again.",
+      "UNKNOWN": "The cart could not be updated. Please try again."
+    },
+    "pdp": {
+      "note": "USD catalog display prices; no orders are created.",
+      "addError": "Could not add this item to your cart: {message}",
+      "addSuccess": "Added to your cart."
     }
   }
 }

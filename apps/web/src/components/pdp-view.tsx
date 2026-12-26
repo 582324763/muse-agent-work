@@ -10,6 +10,7 @@ import { PLP_COLLECTIONS_PATH } from "./plp-catalog-data";
 import type { PdpCatalogData, PdpCategory } from "./pdp-catalog-data";
 import { PdpGallery } from "./pdp-gallery";
 import { PdpPurchasePanel } from "./pdp-purchase-panel";
+import { StorefrontShell } from "./storefront-shell";
 import "./pdp.css";
 
 /** T205 locks en-US for the soft launch; no other locale prefix is shipped. */
@@ -158,10 +159,11 @@ export function PdpView({ data }: PdpViewProps) {
     : undefined;
 
   return (
-    <Layout
+    <StorefrontShell
       skipLinkLabel={t("pdp.skipLink")}
-      header={<Header content={buildHeaderContent(currentNavHref)} brandHref={LOCALE_PREFIX} />}
-      footer={<Footer content={buildFooterContent()} />}
+      headerContent={buildHeaderContent(currentNavHref)}
+      brandHref={LOCALE_PREFIX}
+      footerContent={buildFooterContent()}
     >
       <Section className="pdp-section">
         <Container>
@@ -192,6 +194,6 @@ export function PdpView({ data }: PdpViewProps) {
           )}
         </Container>
       </Section>
-    </Layout>
+    </StorefrontShell>
   );
 }
