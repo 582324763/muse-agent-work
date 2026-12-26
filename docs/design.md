@@ -222,7 +222,8 @@
 ### 3.12 Cart 与结账入口（T204 / T208，PLAN v1.2 软上线）
 
 - 购物车（T204）：展示行项目（变体、数量、单价、行小计）与 USD 目录展示价口径的合计；金额直接读取 T104 `/api/cart` 服务端重算的 `CartItem.lineSubtotal` 与 `CartQuote.subtotal` / `grandTotal`（软上线 `shippingTotal`、`taxTotal`、`discountTotal` 恒为 0，不在界面计算或展示税费/运费/折扣），并明示未含税费/运费、不展示优惠码输入或免邮进度条；空态提供「Continue shopping」引导；抽屉与页面共用同一状态与服务端金额，不创建订单、不调用支付/订单 API。
-- 结账入口（T208）：购物车与页头等结账入口可保留可达性，点击或直接访问结账页只显示 `Coming soon`；不展示地址、配送、支付或税费表单，不跳转支付托管页、不触发 Webhook。
+- 结账入口（T208 落地）：购物车抽屉（`cart-drawer-content.tsx`）与完整购物车页（`cart-page-content.tsx`）的 `Checkout · Coming soon` 静态提示已改为可聚焦、可点击的原生 `<a href="/en/checkout">`（带 `aria-label` 与按钮焦点环样式），点击进入 `/en/checkout`；直达路由 `apps/web/src/app/[locale]/(storefront)/checkout/page.tsx` 复用 `StorefrontShell` 共享壳层，主内容仅渲染 `<h1>Coming soon</h1>` 占位，不展示地址、配送、支付、税费表单或订单摘要，不创建订单、不调用 checkout/order/payment API、不跳转 Stripe/PayPal、不触发 Webhook；共享壳层挂载时的 `/api/cart` 读取仅属 T104 购物车目录服务，不得混称为支付/订单请求。
+- 文案与移动端（T208）：文案全部落在 `apps/web/src/messages/en.json` 的 `cart.summary.checkoutActionLabel` 与 `checkout.*`，缺失 key 由 `home-i18n.ts` 回退中性占位 `…`；375px 单列堆叠、无横向溢出，结账入口为原生链接可键盘聚焦（T206 整体响应式/a11y 与 axe serious 仍归 T206）。
 - 税费/折扣/结算金额重算及免邮进度条属附录 B 休眠规范；目录展示价小计/合计见 T204 口径。
 
 ### 3.13 Pagination（PLP / 搜索）

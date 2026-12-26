@@ -1,0 +1,20 @@
+/* T208 checkout placeholder layout. All values resolve through packages/ui tokens. */
+
+section.checkout-section {
+  padding-block: var(--space-12) var(--space-16);
+}
+
+.checkout-coming-soon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 240px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.checkout-coming-soon h1 {
+  margin: 0;
+}
