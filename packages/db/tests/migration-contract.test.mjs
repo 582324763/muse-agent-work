@@ -11,14 +11,15 @@ import * as dbEnvModule from "../scripts/db-env.mjs";
 const dbRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = join(dbRoot, "..", "..");
 const migrationsDir = join(dbRoot, "migrations");
-const migration = readFileSync(join(migrationsDir, "0001_initial_schema.sql"), "utf8");
+const readSql = (path) => readFileSync(path, "utf8").replace(/\r\n?/g, "\n");
+const migration = readSql(join(migrationsDir, "0001_initial_schema.sql"));
 const hardenedMigrationName = "0002_harden_fact_triggers.sql";
-const hardenedMigration = readFileSync(join(migrationsDir, hardenedMigrationName), "utf8");
-const seed = readFileSync(join(dbRoot, "seed", "0001_seed_catalog.sql"), "utf8");
+const hardenedMigration = readSql(join(migrationsDir, hardenedMigrationName));
+const seed = readSql(join(dbRoot, "seed", "0001_seed_catalog.sql"));
 const dbEnvScript = readFileSync(join(dbRoot, "scripts", "db-env.mjs"), "utf8");
 const migrateScript = readFileSync(join(dbRoot, "scripts", "migrate.mjs"), "utf8");
 const verifyScript = readFileSync(join(dbRoot, "scripts", "verify-runtime.mjs"), "utf8");
-const negativeSql = readFileSync(join(dbRoot, "tests", "negative-contract.sql"), "utf8");
+const negativeSql = readSql(join(dbRoot, "tests", "negative-contract.sql"));
 const rootPackage = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
 const corePackage = JSON.parse(
   readFileSync(join(repoRoot, "packages", "core", "package.json"), "utf8")
