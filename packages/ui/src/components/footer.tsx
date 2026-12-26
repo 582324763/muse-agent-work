@@ -140,7 +140,11 @@ export function Footer({ content }: FooterProps) {
             {content.copyright} · {content.domain}
           </span>
           {content.payments.length > 0 && (
-            <div className="lumora-footer__payments" aria-label={content.paymentsLabel}>
+            <div
+              className="lumora-footer__payments"
+              role="group"
+              aria-label={content.paymentsLabel}
+            >
               {content.payments.map((method) => (
                 <span key={method} className="lumora-footer__payment">
                   {method}

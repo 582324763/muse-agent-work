@@ -20,7 +20,7 @@
 .plp-link {
   display: inline-flex;
   align-items: center;
-  min-height: var(--control-height-sm);
+  min-height: var(--control-height);
   color: var(--color-ink-secondary);
   text-decoration: none;
 }

@@ -89,17 +89,33 @@ function ProductPlaceholder({ alt }: { alt: string }) {
   );
 }
 
-function buildHeaderContent(): HeaderContent {
+export function buildHomeNav(categories: HomeCatalogData["categories"]): HeaderContent["nav"] {
+  return getNavItems("home.header.nav").map((item) => {
+    if (!item.href.startsWith("#category-")) return item;
+    const hint = item.href.slice("#category-".length).toLowerCase();
+    const matches = (candidate: HomeCatalogData["categories"][number]) => {
+      const slugTokens = candidate.slug.toLowerCase().split("-");
+      const nameTokens = candidate.name.toLowerCase().split(/[^a-z0-9]+/);
+      return slugTokens.includes(hint) || nameTokens.includes(hint);
+    };
+    const category = categories.find(matches);
+    return { ...item, href: category ? `#category-${category.slug}` : "#categories" };
+  });
+}
+
+function buildHeaderContent(categories: HomeCatalogData["categories"]): HeaderContent {
   return {
     brand: t("home.header.brand"),
     announcement: t("home.header.announcement"),
     mainNavLabel: t("home.header.mainNavLabel"),
-    nav: getNavItems("home.header.nav"),
+    nav: buildHomeNav(categories),
     searchLabel: t("home.header.searchLabel"),
     searchTitle: t("home.header.searchTitle"),
     searchPlaceholder: t("home.header.searchPlaceholder"),
     accountLabel: t("home.header.accountLabel"),
     cartLabel: t("home.header.cartLabel"),
+    cartLabelWithCountSingular: t("home.header.cartLabelWithCountSingular"),
+    cartLabelWithCountPlural: t("home.header.cartLabelWithCountPlural"),
     cartTitle: t("home.header.cartTitle"),
     menuLabel: t("home.header.menuLabel"),
     menuTitle: t("home.header.menuTitle"),
@@ -128,7 +144,7 @@ export function HomeView({ data }: HomeViewProps) {
   return (
     <StorefrontShell
       skipLinkLabel={t("home.skipLink")}
-      headerContent={buildHeaderContent()}
+      headerContent={buildHeaderContent(data.categories)}
       brandHref={LOCALE_PREFIX}
       footerContent={buildFooterContent()}
     >

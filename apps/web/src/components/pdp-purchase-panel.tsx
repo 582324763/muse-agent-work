@@ -27,6 +27,7 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
   const inStock = selected.stockAvailable > 0;
   const maxQuantity = Math.min(selected.stockAvailable, PDP_MAX_QUANTITY);
   const safeQuantity = Math.min(Math.max(quantity, 1), Math.max(maxQuantity, 1));
+  const isAdding = addStatus.kind === "adding" || pendingVariantId === selected.id;
 
   function selectVariant(id: string) {
     setSelectedVariantId(id);
@@ -42,9 +43,14 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
     setAddStatus({ kind: "idle" });
   }
 
+  function adjustQuantity(delta: number) {
+    const next = safeQuantity + delta;
+    if (inStock && next >= 1 && next <= maxQuantity) setClampedQuantity(next);
+  }
+
   async function handleAddToCart() {
     if (!selected) return;
-    if (!inStock || addStatus.kind === "adding") return;
+    if (!inStock || addStatus.kind === "adding" || pendingVariantId === selected.id) return;
     setAddStatus({ kind: "adding" });
     const result = await addItem(selected.id, safeQuantity);
     if (result.ok) {
@@ -149,8 +155,8 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
             type="button"
             className="pdp-quantity__button"
             aria-label={t("pdp.quantity.decrease")}
-            disabled={!inStock || safeQuantity <= 1}
-            onClick={() => setClampedQuantity(safeQuantity - 1)}
+            aria-disabled={!inStock || safeQuantity <= 1 || undefined}
+            onClick={() => adjustQuantity(-1)}
           >
             −
           </button>
@@ -169,21 +175,24 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
             type="button"
             className="pdp-quantity__button"
             aria-label={t("pdp.quantity.increase")}
-            disabled={!inStock || safeQuantity >= maxQuantity}
-            onClick={() => setClampedQuantity(safeQuantity + 1)}
+            aria-disabled={!inStock || safeQuantity >= maxQuantity || undefined}
+            onClick={() => adjustQuantity(1)}
           >
             +
           </button>
         </div>
+        {/* Keep the button focusable while busy: native disabled on the focused CTA drops keyboard focus. */}
         <Button
           variant="primary"
           size="lg"
           disabled={!inStock}
-          loading={addStatus.kind === "adding" || pendingVariantId === selected.id}
+          aria-busy={isAdding || undefined}
           aria-describedby="pdp-cart-pending"
           data-pdp-add-to-cart
+          data-pdp-adding={isAdding ? "true" : undefined}
           onClick={() => void handleAddToCart()}
         >
+          {isAdding && <span className="lumora-btn__spinner" aria-hidden="true" />}
           {t("pdp.cart.addLabel")}
         </Button>
       </div>
