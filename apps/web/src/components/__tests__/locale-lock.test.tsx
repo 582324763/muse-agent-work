@@ -78,6 +78,8 @@ describe("T205 en-US / USD lock", () => {
       searchPlaceholder: t("home.header.searchPlaceholder"),
       accountLabel: t("home.header.accountLabel"),
       cartLabel: t("home.header.cartLabel"),
+      cartLabelWithCountSingular: t("home.header.cartLabelWithCountSingular"),
+      cartLabelWithCountPlural: t("home.header.cartLabelWithCountPlural"),
       cartTitle: t("home.header.cartTitle"),
       menuLabel: t("home.header.menuLabel"),
       menuTitle: t("home.header.menuTitle"),
