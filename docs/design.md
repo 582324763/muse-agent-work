@@ -213,17 +213,17 @@
 - 状态：默认收起（PDP 的「描述 / 材质与尺寸 / 配送与退换」与移动端 Footer 各列均默认收起）、展开（图标 `--duration-base` 旋转）、hover（`--color-surface-muted` 底）、focus-visible（`--color-focus` 环）、disabled（opacity 0.5）。
 - 可访问性：`<button aria-expanded aria-controls>` + 内容区 `role="region" aria-labelledby`；Enter / Space 切换；Footer 可使用 `<details>/<summary>` 原生实现。
 
-### 3.11 Quantity Stepper（PDP；Cart 为 T204 后续）
+### 3.11 Quantity Stepper（PDP；Cart 已由 T204 落地）
 
 - 外观：`−` / `+` 图标按钮各 44×44px，中间 44px 高数值输入（`tabular-nums`、16px、居中），整体 1px `--color-border-control`（4.10:1）、`--radius-md`、`--color-surface` 底；与外部元素间距 ≥ `--space-2`。
 - 状态：默认 / hover（`--color-surface-muted`）/ focus-visible / disabled（数量 = 1 时 `−` 禁用；达到可售库存上限或 99 时 `+` 禁用，opacity 0.5 + `aria-disabled`）；输入非法值失焦时恢复最近合法值并给出内联提示。
-- 可访问性：`−` / `+` 带 `aria-label="Decrease quantity"` / `"Increase quantity"`，数值输入带 `aria-label="Quantity"`、`inputmode="numeric"`；数量变化仅本地更新所选数量，价格始终取所选变体的 USD 目录展示价，不自行改价、不计算税费/运费/折扣、不创建订单；购物车重算规范见附录 B（休眠）。
+- 可访问性：`−` / `+` 带 `aria-label="Decrease quantity"` / `"Increase quantity"`，数值输入带 `aria-label="Quantity"`、`inputmode="numeric"`；数量变化仅本地更新所选数量，价格始终取所选变体的 USD 目录展示价，不自行改价、不创建订单；税费/折扣/结算金额重算及免邮进度条属附录 B 休眠规范；目录展示价小计/合计见 T204 口径。
 
 ### 3.12 Cart 与结账入口（T204 / T208，PLAN v1.2 软上线）
 
-- 购物车（T204）：仅展示已选商品的变体、数量、删除操作与 USD 目录展示价（不计算小计、运费、折扣、税费或订单总额，不展示优惠码输入或免邮进度条）；空态提供「Continue shopping」引导；抽屉与页面共用同一状态与目录展示价，不创建订单、不调用支付/订单 API。
+- 购物车（T204）：展示行项目（变体、数量、单价、行小计）与 USD 目录展示价口径的合计；金额直接读取 T104 `/api/cart` 服务端重算的 `CartItem.lineSubtotal` 与 `CartQuote.subtotal` / `grandTotal`（软上线 `shippingTotal`、`taxTotal`、`discountTotal` 恒为 0，不在界面计算或展示税费/运费/折扣），并明示未含税费/运费、不展示优惠码输入或免邮进度条；空态提供「Continue shopping」引导；抽屉与页面共用同一状态与服务端金额，不创建订单、不调用支付/订单 API。
 - 结账入口（T208）：购物车与页头等结账入口可保留可达性，点击或直接访问结账页只显示 `Coming soon`；不展示地址、配送、支付或税费表单，不跳转支付托管页、不触发 Webhook。
-- 原 v1.1「Free Shipping Progress Bar」及服务端 `CartQuote` 重算规范已移入附录 B（交易版休眠规范），软上线不实现、不启用、不对外展示。
+- 税费/折扣/结算金额重算及免邮进度条属附录 B 休眠规范；目录展示价小计/合计见 T204 口径。
 
 ### 3.13 Pagination（PLP / 搜索）
 
@@ -265,13 +265,13 @@
 | 首页 | `/[locale]` | **T201 v1.2 软上线口径**（默认不含 waitlist/订阅表单）：公告条 → Hero（LCP 元素为服务端渲染的衬线 H1 `data-lcp="hero-heading"` + 1 个 primary CTA + `Checkout · Coming soon` 提示，无外部图片依赖）→ 分类入口（3 卡，数据来自 T104 目录服务，链接指向 `/[locale]/collections/[slug]` 并明示待 T202）→ 精选商品（8 卡，USD 目录展示价 + `stockAvailable` 库存文案，不宣称已核准售价/不含税政策）→ 信任区（仅可核实能力表述，无评价/销量/认证/免邮/退换/支付承诺）→ Footer（`payments` 为空、无订阅表单、不展示未拍板域名） | W1（T201） |
 | 商品列表 PLP | `/[locale]/collections/[slug]`、`/[locale]/search` | 面包屑 → 分类标题与描述 → 筛选（分类/价格区间/库存）与排序（Featured / Price low-high / Price high-low / Newest）→ 桌面 3 列 / 移动 2 列网格 → 空态（清筛选引导）与骨架屏 → 分页 | W1（T202） |
 | 商品详情 PDP | `/[locale]/products/[slug]` | 面包屑 → 桌面左 60% 图集/右 40% sticky 购买栏（移动上下堆叠）→ 图集缩略切换 → 变体选择（颜色/规格/香型，选中态用边框 + 勾号不只靠颜色）→ 价格与库存状态 → 数量 stepper + Add to Cart（375px 首屏可达，口径见 §6.2）→ Accordion（描述 / 材质与尺寸 / 配送与退换〔政策文案为占位，待 W5/T401 法务确认〕，默认收起）→ 相关商品 4 卡；JSON-LD Product 由 W5 注入 | W1（T203） |
-| 购物车 | `/[locale]/cart` + 全局 Cart 抽屉 | 行项目（缩略图、变体、单价、数量、删除）→ 仅展示 USD 目录展示价（不计算小计/运费/折扣/税费，不展示优惠码或免邮进度条）→ 结账入口仅显示 `Coming soon`；空态含「Continue shopping」CTA；抽屉与页面共用同一状态与目录展示价，不创建订单、不调用支付/订单 API | W1（T204） |
+| 购物车 | `/[locale]/cart` + 全局 Cart 抽屉 | 行项目（缩略图、变体、单价、行小计、数量、删除）→ 直接展示 T104 `/api/cart` 服务端重算的 USD 目录展示价小计/合计（不计算或展示运费/折扣/税费，不展示优惠码或免邮进度条）→ 结账入口仅显示 `Coming soon`；空态含「Continue shopping」CTA；抽屉与页面共用同一状态与服务端金额，不创建订单、不调用支付/订单 API | W1（T204） |
 | 结账 | `/[locale]/checkout` | 入口与直达页均只显示 `Coming soon`；不渲染地址、配送、支付或税费表单，不创建订单、不跳转 Stripe、不请求支付/订单 API、不触发 Webhook（T208）；Cookie 同意横幅由 W5 管理，不与结账提示重叠 | W1（T208） |
 | 法务页 | `/[locale]/legal/privacy`、`/[locale]/legal/terms`、`/[locale]/legal/refund`、`/[locale]/legal/shipping`、`/[locale]/legal/cookie`、`/[locale]/legal/faq`、`/[locale]/legal/contact` | 对应下方 7 页映射表的页面文件（`apps/web/src/app/[locale]/(legal)/legal/<slug>/page.tsx`，路由组 `(legal)` 不出现在 URL）；统一长文版式：最大行宽 720px、`text-body-lg`、1.6 行高、H2 锚点目录、最后更新日期；Header/Footer 可达，移动端目录折叠 | W5 内容（T401）/ W1 版式与导航 |
 
-> **T203 W1 软上线落点说明**：PDP 图集/主图、标题与描述、T104 契约 `options` 驱动的变体选择、USD 目录展示价、库存与数量选择、面包屑、骨架屏与未知/非法标识页内空态已落地；图片沿用 T201-F1/T202 双 sentinel 同源守卫，种子 CDN 图被拒时回退本地矢量占位。加购按钮在 T204 购物车落地前仅作占位提示（明示未入车，不写购物车、不发订单/支付请求）；Accordion、相关商品、JSON-LD 与真实加购流程按各自归属（T204/T206/T403）后续补齐，未知标识是否改为 HTTP 404 待 T403 裁决。
+> **T203 W1 软上线落点说明**：PDP 图集/主图、标题与描述、T104 契约 `options` 驱动的变体选择、USD 目录展示价、库存与数量选择、面包屑、骨架屏与未知/非法标识页内空态已落地；图片沿用 T201-F1/T202 双 sentinel 同源守卫，种子 CDN 图被拒时回退本地矢量占位。加购按钮已由 T204 接入真实购物车（写 `/api/cart/items`，金额由 T104 `/api/cart` 服务端重算；软上线结账入口仅 `Coming soon`，不创建订单、不发支付请求）；Accordion、相关商品与 JSON-LD 按各自归属（T206/T403）后续补齐，未知标识是否改为 HTTP 404 待 T403 裁决。
 
-> **T205 / PLAN v1.2 口径与休眠边界**：本表及正文均为 2027-01-08 软上线口径（仅 `en-US` / `USD` 目录展示价、不开支付、全站无交易、结账入口仅 `Coming soon`）；原 v1.1 关于 Stripe Checkout、Stripe Tax、州税率表、优惠券、免邮、运费与购物车服务端重算的规范统一移入附录 B「交易版休眠规范（软上线不实现、不启用、不对外展示）」，不作为当前设计与验收依据。
+> **T205 / PLAN v1.2 口径与休眠边界**：本表及正文均为 2027-01-08 软上线口径（仅 `en-US` / `USD` 目录展示价、不开支付、全站无交易、结账入口仅 `Coming soon`）；T204 的目录展示价金额由 T104 `/api/cart` 服务端重算并展示（PLAN T204「金额展示服务端重算正确」）。原 v1.1 关于 Stripe Checkout、Stripe Tax、州税率表、优惠券、免邮、运费与税费/折扣/结算金额重算的规范统一移入附录 B「交易版休眠规范（软上线不实现、不启用、不对外展示）」，不作为当前设计与验收依据。
 
 法务路由 7 页 URL ↔ 文件路径一一对应（W5/T401；路由组 `(legal)` 不出现在 URL；页脚入口与 §3.5 一致，Support 与 Legal 不重复挂链接）：
 
@@ -321,7 +321,7 @@
 ## 7. 验收对照（T004 → T102 / G2）
 
 - [x] 品牌色/字体/间距圆角 tokens 含具体值，可 1:1 映射为 CSS 变量与 Tailwind 配置
-- [x] Button / Input / Card / Modal / Toast / Skeleton / Layout / Header / Footer 及 Accordion / Stepper / 分页 / Chip 的风格、状态与可访问性明确（免邮进度条与购物车服务端重算已移入附录 B 交易版休眠规范，软上线不实现）
+- [x] Button / Input / Card / Modal / Toast / Skeleton / Layout / Header / Footer 及 Accordion / Stepper / 分页 / Chip 的风格、状态与可访问性明确（税费/折扣/结算金额重算及免邮进度条属附录 B 休眠规范；目录展示价小计/合计见 T204 口径）
 - [x] 所有前景/背景搭配逐项给出对比度数值且满足 AA（正文 ≥ 4.5:1、大字按 24px 常规 / 约 18.67px 粗体、UI 边界/图标 ≥ 3:1）；允许/禁用矩阵已用同一 WCAG 2.1 公式脚本全量复算至两位小数并统一，禁用搭配已列明并替换，控件边界（`--color-border-control`）对所有允许浅底 ≥ 3.17:1
 - [x] 3 个参考站及具体借鉴点
 - [x] 页面清单覆盖首页 / PLP / PDP / 购物车 / 结账 / 法务页，路由均带 `[locale]` 前缀；法务 7 页公开 URL `/[locale]/legal/<slug>` 与 `apps/web/src/app/[locale]/(legal)/legal/<slug>/page.tsx` 一一对应（见 §5 映射表），Support / Legal 页脚不重复挂链接

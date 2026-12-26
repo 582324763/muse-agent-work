@@ -350,6 +350,11 @@ section.pdp-section {
   font-weight: 500;
 }
 
+.pdp-cart-status--error {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
 .pdp-description {
   margin-top: var(--space-8);
   padding-top: var(--space-6);

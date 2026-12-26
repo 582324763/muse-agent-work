@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "./badge";
 import { LocaleCurrencySwitcher } from "./locale-currency-switcher";
 
@@ -41,6 +41,8 @@ export interface HeaderProps {
   cartCount?: number;
   /** Configurable wordmark destination; "#main-content" keeps the display-only preview usable. */
   brandHref?: string;
+  /** Optional live cart drawer body; falls back to content.placeholderNote when omitted. */
+  cartDrawerContent?: ReactNode;
 }
 
 type DrawerKind = "menu" | "search" | "cart" | null;
@@ -110,7 +112,12 @@ function CloseIcon() {
   );
 }
 
-export function Header({ content, cartCount = 0, brandHref = "#main-content" }: HeaderProps) {
+export function Header({
+  content,
+  cartCount = 0,
+  brandHref = "#main-content",
+  cartDrawerContent
+}: HeaderProps) {
   const [scrolled, setScrolled] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
 
@@ -293,7 +300,7 @@ export function Header({ content, cartCount = 0, brandHref = "#main-content" }: 
                       <CloseIcon />
                     </DialogPrimitive.Close>
                   </div>
-                  <p className="lumora-text-sm">{content.placeholderNote}</p>
+                  {cartDrawerContent ?? <p className="lumora-text-sm">{content.placeholderNote}</p>}
                 </DialogPrimitive.Content>
               </DialogPrimitive.Portal>
             </DialogPrimitive.Root>

@@ -15,6 +15,7 @@ import { Skeleton, SkeletonGroup } from "../../../../packages/ui/src/components/
 import "../../../../packages/ui/src/styles.css";
 import { formatTemplate, getFooterColumns, getNavItems, t } from "./home-i18n";
 import { buildPdpHref } from "./pdp-types";
+import { StorefrontShell } from "./storefront-shell";
 import {
   buildPlpHref,
   clampPage,
@@ -298,10 +299,11 @@ export function PlpView({ data }: PlpViewProps) {
     data.query.page > 1;
 
   return (
-    <Layout
+    <StorefrontShell
       skipLinkLabel={t("plp.skipLink")}
-      header={<Header content={buildHeaderContent(currentNavHref)} brandHref={LOCALE_PREFIX} />}
-      footer={<Footer content={buildFooterContent()} />}
+      headerContent={buildHeaderContent(currentNavHref)}
+      brandHref={LOCALE_PREFIX}
+      footerContent={buildFooterContent()}
     >
       <Section className="plp-section">
         <Container>
@@ -414,7 +416,7 @@ export function PlpView({ data }: PlpViewProps) {
           <Pagination data={data} />
         </Container>
       </Section>
-    </Layout>
+    </StorefrontShell>
   );
 }
 

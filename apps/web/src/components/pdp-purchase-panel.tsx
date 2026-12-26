@@ -2,20 +2,24 @@
 
 import { useState, type ChangeEvent } from "react";
 import { Badge } from "../../../../packages/ui/src/components/badge";
-import { buttonClassName } from "../../../../packages/ui/src/components/button";
+import { Button } from "../../../../packages/ui/src/components/button";
+import { useCart } from "./cart-context";
 import { formatTemplate, t } from "./home-i18n";
 import { PDP_MAX_QUANTITY, type PdpVariant } from "./pdp-types";
 
+type AddStatus = { kind: "idle" | "adding" | "success" | "error"; message?: string };
+
 /**
  * W1 purchase controls. Variant, USD display price and stock come exclusively
- * from the T104 catalog service via PdpCatalogData; no client-side price or
- * inventory computation. Add to Cart is an honest placeholder: T204 has not
- * landed, so clicking never writes a cart, calls /api/cart, or claims success.
+ * from the T104 catalog service via PdpCatalogData; Add to Cart posts only
+ * variantId + quantity to /api/cart/items (T204). The server recomputes all
+ * cart amounts; no success is claimed unless the T104 API returns the cart.
  */
 export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[] }) {
   const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id ?? "");
   const [quantity, setQuantity] = useState(1);
-  const [cartNoticeShown, setCartNoticeShown] = useState(false);
+  const [addStatus, setAddStatus] = useState<AddStatus>({ kind: "idle" });
+  const { addItem, pendingVariantId } = useCart();
 
   const selected = variants.find((variant) => variant.id === selectedVariantId) ?? variants[0];
   if (!selected) return null;
@@ -29,13 +33,30 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
     const next = variants.find((variant) => variant.id === id);
     const nextMax = next ? Math.min(next.stockAvailable, PDP_MAX_QUANTITY) : 0;
     setQuantity((current) => Math.min(Math.max(current, 1), Math.max(nextMax, 1)));
-    setCartNoticeShown(false);
+    setAddStatus({ kind: "idle" });
   }
 
   function setClampedQuantity(value: number) {
     if (!Number.isFinite(value)) return;
     setQuantity(Math.min(Math.max(Math.trunc(value), 1), Math.max(maxQuantity, 1)));
-    setCartNoticeShown(false);
+    setAddStatus({ kind: "idle" });
+  }
+
+  async function handleAddToCart() {
+    if (!selected) return;
+    if (!inStock || addStatus.kind === "adding") return;
+    setAddStatus({ kind: "adding" });
+    const result = await addItem(selected.id, safeQuantity);
+    if (result.ok) {
+      setAddStatus({ kind: "success", message: t("cart.pdp.addSuccess") });
+    } else {
+      setAddStatus({
+        kind: "error",
+        message: formatTemplate(t("cart.pdp.addError"), {
+          message: result.error?.message ?? t("cart.errors.UNKNOWN")
+        })
+      });
+    }
   }
 
   function onQuantityInput(event: ChangeEvent<HTMLInputElement>) {
@@ -154,24 +175,30 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
             +
           </button>
         </div>
-        <button
-          type="button"
-          className={buttonClassName({ variant: "primary", size: "lg" })}
+        <Button
+          variant="primary"
+          size="lg"
           disabled={!inStock}
+          loading={addStatus.kind === "adding" || pendingVariantId === selected.id}
           aria-describedby="pdp-cart-pending"
           data-pdp-add-to-cart
-          onClick={() => setCartNoticeShown(true)}
+          onClick={() => void handleAddToCart()}
         >
           {t("pdp.cart.addLabel")}
-        </button>
+        </Button>
       </div>
 
       <p id="pdp-cart-pending" className="lumora-text-sm pdp-cart-note">
-        {t("pdp.cart.pendingNote")}
+        {t("cart.pdp.note")}
       </p>
-      {cartNoticeShown && (
+      {addStatus.kind === "success" && addStatus.message && (
         <p className="lumora-text-sm pdp-cart-status" role="status" aria-live="polite">
-          {t("pdp.cart.notAddedNotice")}
+          {addStatus.message}
+        </p>
+      )}
+      {addStatus.kind === "error" && addStatus.message && (
+        <p className="lumora-text-sm pdp-cart-status--error" role="alert">
+          {addStatus.message}
         </p>
       )}
       <p className="lumora-text-sm pdp-checkout-note">{t("pdp.checkoutNote")}</p>
