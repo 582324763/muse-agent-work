@@ -29,7 +29,7 @@ export interface HeaderContent {
   cartTitle: string;
   menuLabel: string;
   menuTitle: string;
-  localeValue: string;
+  /** Locked en-US / USD note; the displayed value itself is fixed by LocaleCurrencySwitcher. */
   localeNote: string;
   drawerCloseLabel: string;
   drawerLinks: readonly HeaderLink[];
@@ -174,7 +174,7 @@ export function Header({ content, cartCount = 0, brandHref = "#main-content" }: 
                     </a>
                   ))}
                 </nav>
-                <LocaleCurrencySwitcher value={content.localeValue} note={content.localeNote} />
+                <LocaleCurrencySwitcher note={content.localeNote} />
                 <p className="lumora-text-sm">{content.placeholderNote}</p>
               </DialogPrimitive.Content>
             </DialogPrimitive.Portal>
@@ -246,7 +246,7 @@ export function Header({ content, cartCount = 0, brandHref = "#main-content" }: 
             </DialogPrimitive.Root>
 
             <span className="lumora-header__desktop-only">
-              <LocaleCurrencySwitcher value={content.localeValue} note={content.localeNote} />
+              <LocaleCurrencySwitcher note={content.localeNote} />
             </span>
             <span className="lumora-header__desktop-only">
               <button type="button" className="lumora-icon-btn" aria-label={content.accountLabel}>

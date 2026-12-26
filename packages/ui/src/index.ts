@@ -65,5 +65,10 @@ export type { HeaderContent, HeaderLink, HeaderNavItem, HeaderProps } from "./co
 export { Footer } from "./components/footer";
 export type { FooterColumn, FooterContent, FooterLink, FooterProps } from "./components/footer";
 
-export { LocaleCurrencySwitcher } from "./components/locale-currency-switcher";
+export {
+  LOCKED_CURRENCY,
+  LOCKED_LOCALE,
+  LOCKED_LOCALE_CURRENCY_VALUE,
+  LocaleCurrencySwitcher
+} from "./components/locale-currency-switcher";
 export type { LocaleCurrencySwitcherProps } from "./components/locale-currency-switcher";

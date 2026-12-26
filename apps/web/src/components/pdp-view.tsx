@@ -36,7 +36,6 @@ function buildHeaderContent(currentHref?: string): HeaderContent {
     cartTitle: t("pdp.header.cartTitle"),
     menuLabel: t("pdp.header.menuLabel"),
     menuTitle: t("pdp.header.menuTitle"),
-    localeValue: t("pdp.header.localeValue"),
     localeNote: t("pdp.header.localeNote"),
     drawerCloseLabel: t("pdp.header.drawerCloseLabel"),
     drawerLinks: [],
@@ -51,9 +50,7 @@ function buildFooterContent(): FooterContent {
     columns: getFooterColumns("pdp.footer.columns"),
     copyright: t("pdp.footer.copyright"),
     payments: [],
-    paymentsLabel: t("pdp.footer.paymentsLabel"),
     domain: t("pdp.footer.domain"),
-    localeValue: t("pdp.footer.localeValue"),
     localeNote: t("pdp.footer.localeNote")
   };
 }

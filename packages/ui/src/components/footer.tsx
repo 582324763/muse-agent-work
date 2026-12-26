@@ -23,9 +23,9 @@ export interface FooterContent {
   columns: readonly FooterColumn[];
   copyright: string;
   payments: readonly string[];
-  paymentsLabel: string;
+  paymentsLabel?: string;
   domain: string;
-  localeValue: string;
+  /** Locked en-US / USD note; the displayed value itself is fixed by LocaleCurrencySwitcher. */
   localeNote: string;
 }
 
@@ -139,14 +139,16 @@ export function Footer({ content }: FooterProps) {
           <span>
             {content.copyright} · {content.domain}
           </span>
-          <div className="lumora-footer__payments" aria-label={content.paymentsLabel}>
-            {content.payments.map((method) => (
-              <span key={method} className="lumora-footer__payment">
-                {method}
-              </span>
-            ))}
-          </div>
-          <LocaleCurrencySwitcher value={content.localeValue} note={content.localeNote} />
+          {content.payments.length > 0 && (
+            <div className="lumora-footer__payments" aria-label={content.paymentsLabel}>
+              {content.payments.map((method) => (
+                <span key={method} className="lumora-footer__payment">
+                  {method}
+                </span>
+              ))}
+            </div>
+          )}
+          <LocaleCurrencySwitcher note={content.localeNote} />
         </div>
       </Container>
     </footer>

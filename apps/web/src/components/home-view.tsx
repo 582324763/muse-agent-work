@@ -102,7 +102,6 @@ function buildHeaderContent(): HeaderContent {
     cartTitle: t("home.header.cartTitle"),
     menuLabel: t("home.header.menuLabel"),
     menuTitle: t("home.header.menuTitle"),
-    localeValue: t("home.header.localeValue"),
     localeNote: t("home.header.localeNote"),
     drawerCloseLabel: t("home.header.drawerCloseLabel"),
     drawerLinks: [],
@@ -117,9 +116,7 @@ function buildFooterContent(): FooterContent {
     columns: getFooterColumns("home.footer.columns"),
     copyright: t("home.footer.copyright"),
     payments: [],
-    paymentsLabel: t("home.footer.paymentsLabel"),
     domain: t("home.footer.domain"),
-    localeValue: t("home.footer.localeValue"),
     localeNote: t("home.footer.localeNote")
   };
 }

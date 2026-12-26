@@ -1,18 +1,31 @@
 import enMessages from "../messages/en.json";
 
+/** PLAN v1.2: en-US is the only message catalog shipped; no other locale is loaded. */
+export const LOCKED_MESSAGE_LOCALE = "en-US" as const;
+
 /** Neutral placeholder used when a key is absent; never render a bare key path. */
-const NEUTRAL_FALLBACK = "…";
+export const NEUTRAL_FALLBACK = "…";
 
 function lookup(path: string): unknown {
   return path.split(".").reduce<unknown>((node, segment) => {
     if (node === null || typeof node !== "object") return undefined;
-    return (node as Record<string, unknown>)[segment];
+    const record = node as Record<string, unknown>;
+    return Object.hasOwn(record, segment) ? record[segment] : undefined;
   }, enMessages);
 }
 
-export function t(path: string): string {
+/** Missing-key fallback: en-US message when present, otherwise neutral placeholder. */
+export function getMessageFallback(path: string): string {
   const value = lookup(path);
   return typeof value === "string" && value.trim().length > 0 ? value : NEUTRAL_FALLBACK;
+}
+
+export function hasMessage(path: string): boolean {
+  return getMessageFallback(path) !== NEUTRAL_FALLBACK;
+}
+
+export function t(path: string): string {
+  return getMessageFallback(path);
 }
 
 export function formatTemplate(template: string, values: Record<string, string | number>): string {
