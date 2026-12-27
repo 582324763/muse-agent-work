@@ -27,6 +27,8 @@ function buildHeaderContent(currentHref?: string): HeaderContent {
     searchPlaceholder: t("cart.header.searchPlaceholder"),
     accountLabel: t("cart.header.accountLabel"),
     cartLabel: t("cart.header.cartLabel"),
+    cartLabelWithCountSingular: t("cart.header.cartLabelWithCountSingular"),
+    cartLabelWithCountPlural: t("cart.header.cartLabelWithCountPlural"),
     cartTitle: t("cart.header.cartTitle"),
     menuLabel: t("cart.header.menuLabel"),
     menuTitle: t("cart.header.menuTitle"),

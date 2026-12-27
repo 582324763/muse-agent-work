@@ -26,6 +26,9 @@ export interface HeaderContent {
   searchPlaceholder: string;
   accountLabel: string;
   cartLabel: string;
+  /** Accessible-name templates including the visible badge count; `{count}` is substituted. */
+  cartLabelWithCountSingular?: string;
+  cartLabelWithCountPlural?: string;
   cartTitle: string;
   menuLabel: string;
   menuTitle: string;
@@ -121,6 +124,13 @@ export function Header({
   const [scrolled, setScrolled] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerKind>(null);
 
+  // The accessible name must contain the visible badge count (axe label-content-name-mismatch).
+  const cartCountTemplate =
+    cartCount === 1 ? content.cartLabelWithCountSingular : content.cartLabelWithCountPlural;
+  const cartButtonLabel = cartCountTemplate
+    ? cartCountTemplate.replace("{count}", String(cartCount))
+    : `${content.cartLabel} (${cartCount})`;
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 0);
     onScroll();
@@ -171,6 +181,7 @@ export function Header({
                       href={item.href}
                       className="lumora-drawer__link"
                       aria-current={item.current ? "page" : undefined}
+                      onClick={() => setActiveDrawer(null)}
                     >
                       {item.label}
                     </a>
@@ -269,7 +280,7 @@ export function Header({
                 <button
                   type="button"
                   className="lumora-icon-btn"
-                  aria-label={content.cartLabel}
+                  aria-label={cartButtonLabel}
                   aria-haspopup="dialog"
                   aria-expanded={activeDrawer === "cart"}
                 >

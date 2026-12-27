@@ -125,6 +125,12 @@
   cursor: not-allowed;
 }
 
+.cart-qty__button[aria-disabled="true"],
+.pdp-quantity__button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .lumora-btn--sm {
   height: var(--control-height-sm);
   padding: 0 var(--space-4);
@@ -895,6 +901,18 @@
 
 .lumora-main {
   display: block;
+}
+
+.lumora-main,
+.lumora-main [id] {
+  scroll-margin-top: calc(var(--header-announcement-height) + var(--header-bar-height));
+}
+
+@media (min-width: 768px) {
+  .lumora-main,
+  .lumora-main [id] {
+    scroll-margin-top: calc(var(--header-announcement-height) + var(--header-bar-height-md));
+  }
 }
 
 .lumora-main:focus {

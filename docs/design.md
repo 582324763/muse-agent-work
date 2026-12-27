@@ -317,6 +317,13 @@
 6. **可访问性**：`:focus-visible` 在触屏与键盘均可见；语义化 landmark（header/nav/main/footer）、每页唯一 H1、标题层级不跳级；表单错误与购物车角标用 `aria-live`；axe 无 critical（T206）。
 7. **i18n / 币种**：所有文案走 `messages/en.json` 与 `t()`/`getMessageFallback()`，缺失 key 回退中性占位 `…`、禁止裸 key，回归检查见 §5.1；**语言/币种入口锁定为 `en-US` / `USD` 非交互指示器**（Header、Footer、移动菜单统一显示 `English (US) · USD`，`aria-disabled="true"`），无 EUR/GBP/de/fr 入口、无汇率换算或结算暗示；`<html lang>` 由根布局输出，`hreflang` / `alternates` / `canonical` / `sitemap` 只由 W5 输出、页面不重复声明（见 §5.2）。
 
+### 6.1 T206 收口落点（W1）
+
+- **#17 serious（代码层修复，待任务 B 实测归零）**：Footer 支付标识容器为 `<div role="group" aria-label={paymentsLabel}>`，不在 `generic` 角色上挂 `aria-label`；Header Cart 按钮可访问名由 `en.json` 的 `cartLabelWithCountSingular/Plural` 注入可见角标数量（`Cart, {count} item(s)`），不用隐藏文本 hack，对齐 `label-content-name-mismatch` 规则。Header/Footer 其余 `aria-label` 仅落在 `button` / `nav` / `input` / `role="group"` 上。
+- **焦点与键盘链路**：三个抽屉沿用 Radix `DialogPrimitive.Root/Trigger asChild/Content`（焦点锁定、Esc 关闭、关闭后焦点回触发元素），结账入口为原生 `<a href="/en/checkout">`（`Checkout · Coming soon`）；PDP Add to Cart 在请求进行中改用 `aria-busy` + 内联 spinner，不置原生 `disabled`，避免键盘焦点在加购瞬间丢失；`.lumora-main` 增加 `scroll-margin-top`（375px 下公告条 32 + 主导航 56 = 88px；≥768px 下主导航升至 64px，公告条 32 + 主导航 64 = 96px，经 `--header-bar-height-md` 取值）同时作用于 `.lumora-main` 内的 `[id]` 锚点目标（`#featured`/`#categories`/`#trust`、分类卡片），避免 sticky Header 遮挡 skip-link 与页内锚点落点标题。
+- **375px 与触控**：`.plp-link` 最小高度对齐 `--control-height`（44px）；横向列表（PLP chips、PDP 缩略条）保持独立 `overflow-x: auto`；颜色全部由 `tokens.css` 变量解析，未新增硬编码颜色。
+- **#60 挂账（P2，非硬门槛）**：375×667 多图 + 三行及以上 H1 或变体换行时，§6.2 的 224px 购买信息区预算会被突破（H1 每行约 33.6px、变体每行 44px），CTA 底边 > 667px（超出首屏）；不为该 P2 大改 PDP 布局，实测证据由 DSH 复核后挂账。
+
 ---
 
 ## 7. 验收对照（T004 → T102 / G2）

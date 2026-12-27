@@ -87,7 +87,7 @@ describe("T208 checkout entries (cart drawer + cart page)", () => {
     expect(anchor).toContain("lumora-btn");
     expect(anchor).not.toContain("aria-disabled");
     expect(html).toContain(`>${expectedText}</a>`);
-    expect(html).not.toContain('aria-disabled="true"');
+    expect(html).not.toMatch(/<a\b[^>]*aria-disabled/); // T206: aria-disabled is for buttons.
   });
 
   it("renders a focusable, named /en/checkout link in the full cart page summary", () => {
