@@ -248,6 +248,25 @@
             { "label": "Categories", "href": "#categories" },
             { "label": "About this preview", "href": "#trust" }
           ]
+        },
+        {
+          "id": "support",
+          "label": "Support",
+          "links": [
+            { "label": "FAQ", "href": "/en/legal/faq" },
+            { "label": "Contact", "href": "/en/legal/contact" }
+          ]
+        },
+        {
+          "id": "legal",
+          "label": "Legal",
+          "links": [
+            { "label": "Privacy", "href": "/en/legal/privacy" },
+            { "label": "Terms", "href": "/en/legal/terms" },
+            { "label": "Refund", "href": "/en/legal/refund" },
+            { "label": "Shipping", "href": "/en/legal/shipping" },
+            { "label": "Cookie", "href": "/en/legal/cookie" }
+          ]
         }
       ],
       "copyright": "© 2026 Lumora",
@@ -348,6 +367,25 @@
             { "label": "Home Scents", "href": "/en/collections/scents" },
             { "label": "Home Storage", "href": "/en/collections/storage" },
             { "label": "Desk Objects", "href": "/en/collections/desk" }
+          ]
+        },
+        {
+          "id": "support",
+          "label": "Support",
+          "links": [
+            { "label": "FAQ", "href": "/en/legal/faq" },
+            { "label": "Contact", "href": "/en/legal/contact" }
+          ]
+        },
+        {
+          "id": "legal",
+          "label": "Legal",
+          "links": [
+            { "label": "Privacy", "href": "/en/legal/privacy" },
+            { "label": "Terms", "href": "/en/legal/terms" },
+            { "label": "Refund", "href": "/en/legal/refund" },
+            { "label": "Shipping", "href": "/en/legal/shipping" },
+            { "label": "Cookie", "href": "/en/legal/cookie" }
           ]
         }
       ],
@@ -460,6 +498,25 @@
             { "label": "Home Storage", "href": "/en/collections/storage" },
             { "label": "Desk Objects", "href": "/en/collections/desk" }
           ]
+        },
+        {
+          "id": "support",
+          "label": "Support",
+          "links": [
+            { "label": "FAQ", "href": "/en/legal/faq" },
+            { "label": "Contact", "href": "/en/legal/contact" }
+          ]
+        },
+        {
+          "id": "legal",
+          "label": "Legal",
+          "links": [
+            { "label": "Privacy", "href": "/en/legal/privacy" },
+            { "label": "Terms", "href": "/en/legal/terms" },
+            { "label": "Refund", "href": "/en/legal/refund" },
+            { "label": "Shipping", "href": "/en/legal/shipping" },
+            { "label": "Cookie", "href": "/en/legal/cookie" }
+          ]
         }
       ],
       "copyright": "© 2026 Lumora",
@@ -561,6 +618,25 @@
             { "label": "Home Scents", "href": "/en/collections/scents" },
             { "label": "Home Storage", "href": "/en/collections/storage" },
             { "label": "Desk Objects", "href": "/en/collections/desk" }
+          ]
+        },
+        {
+          "id": "support",
+          "label": "Support",
+          "links": [
+            { "label": "FAQ", "href": "/en/legal/faq" },
+            { "label": "Contact", "href": "/en/legal/contact" }
+          ]
+        },
+        {
+          "id": "legal",
+          "label": "Legal",
+          "links": [
+            { "label": "Privacy", "href": "/en/legal/privacy" },
+            { "label": "Terms", "href": "/en/legal/terms" },
+            { "label": "Refund", "href": "/en/legal/refund" },
+            { "label": "Shipping", "href": "/en/legal/shipping" },
+            { "label": "Cookie", "href": "/en/legal/cookie" }
           ]
         }
       ],
