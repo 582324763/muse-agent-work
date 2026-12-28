@@ -1,7 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * T406-A soft-launch E2E (PR-A scope; CI wiring is PR-B and is intentionally absent).
+ * T406 soft-launch E2E.
+ *
+ * In CI the run reports to the console (list) and writes a standalone HTML report
+ * to playwright-report/; a local run is list-only so it leaves no report directory.
  *
  * The suite runs against `next dev` started by the test-only launcher
  * (tests/e2e/launcher.mjs), which seeds the in-memory catalog/cart repositories in
@@ -30,7 +33,9 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   outputDir: "test-results",
-  reporter: "list",
+  reporter: process.env.CI
+    ? [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]]
+    : "list",
   use: {
     baseURL,
     browserName: "chromium",
