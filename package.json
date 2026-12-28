@@ -47,7 +47,7 @@
     "eslint": "9.20.1",
     "globals": "15.15.0",
     "lucide-react": "0.474.0",
-    "postcss": "8.5.2",
+    "postcss": "8.5.35",
     "prettier": "3.4.2",
     "shadcn": "2.3.0",
     "tailwind-merge": "2.6.0",
@@ -57,5 +57,10 @@
     "typescript": "5.7.3",
     "typescript-eslint": "8.24.0",
     "vitest": "2.1.9"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": "8.5.35"
+    }
   }
 }
