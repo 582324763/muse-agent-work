@@ -36,7 +36,7 @@ test("package manifest follows workspace naming and is private ESM", () => {
 test("all manifest dependency versions are exact pins without ^ or ~", () => {
   assert.deepEqual(manifest.dependencies, {
     "@lumora/core": "workspace:*",
-    "drizzle-orm": "0.38.3",
+    "drizzle-orm": "0.45.4",
     pg: "8.13.1"
   });
   assert.equal(manifest.devDependencies["drizzle-kit"], "0.30.4");
