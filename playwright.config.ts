@@ -30,7 +30,7 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   outputDir: "test-results",
-  reporter: [["list"], ["html", { outputFolder: "test-results/playwright-report", open: "never" }]],
+  reporter: "list",
   use: {
     baseURL,
     browserName: "chromium",
