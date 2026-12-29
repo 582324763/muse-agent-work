@@ -57,6 +57,16 @@ section.cart-section {
   color: var(--color-ink-secondary);
 }
 
+.cart-page__stage {
+  min-height: calc(100svh - var(--header-announcement-height) - var(--header-bar-height));
+}
+
+@media (min-width: 768px) {
+  .cart-page__stage {
+    min-height: calc(100svh - var(--header-announcement-height) - var(--header-bar-height-md));
+  }
+}
+
 .cart-page__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

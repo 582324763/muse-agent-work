@@ -1,5 +1,9 @@
-import { CartPageSkeleton } from "../../../../components/cart-page-content";
+import { CartPageSkeleton, CartPageStage } from "../../../../components/cart-page-content";
 
 export default function CartLoading() {
-  return <CartPageSkeleton />;
+  return (
+    <CartPageStage>
+      <CartPageSkeleton />
+    </CartPageStage>
+  );
 }
