@@ -156,6 +156,20 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
+      - name: Lock PostgreSQL 16 psql client
+        run: |
+          set -euo pipefail
+          psql_dir="/usr/lib/postgresql/16/bin"
+          if [[ ! -x "$psql_dir/psql" ]]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          [[ -x "$psql_dir/psql" ]] || { echo "::error::postgresql-client-16 did not provide $psql_dir/psql"; exit 1; }
+          client="$("$psql_dir/psql" --version)"
+          echo "Locked psql client: $client"
+          [[ "$client" == "psql (PostgreSQL) 16."* ]] || { echo "::error::Expected locked psql client 16.x, got '$client'"; exit 1; }
+          echo "$psql_dir" >> "$GITHUB_PATH"
+
       - name: Verify PostgreSQL 16 server and psql client
         run: |
           server="$(psql "$DATABASE_URL" -X -A -t -c 'SHOW server_version;')"
