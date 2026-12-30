@@ -124,7 +124,7 @@ jobs:
 
   pg16:
     name: PostgreSQL 16 migrations and cart repository evidence
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
