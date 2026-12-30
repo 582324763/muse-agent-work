@@ -30,6 +30,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/migration-contract.test.mjs tests/drizzle-schema.test.mjs tests/manifest-contract.test.mjs && vitest run src",
+    "test:pg16": "vitest run tests/pg16",
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed": "node scripts/seed.mjs",
     "db:probe": "node scripts/probe-transaction.mjs",
