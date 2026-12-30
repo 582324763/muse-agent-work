@@ -10,13 +10,15 @@ import {
   type FieldErrors
 } from "@lumora/core/contracts";
 import { DomainError, zodErrorToFields, type FieldIssueCodes } from "@lumora/core/server";
+import type { RouteTemplate } from "../../../lib/observability/log-schema";
+import { startRequestLog } from "./request-logging";
 
 export type W2RouteMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
 export interface W2RouteContext {
   method: W2RouteMethod;
   /** Frozen contract path, e.g. "/api/products/[slug]". */
-  path: string;
+  path: RouteTemplate;
 }
 
 function resolveRequestId(request: Request): string {
@@ -34,7 +36,7 @@ function errorResponse(
     fieldErrors?: FieldErrors;
     fieldIssueCodes?: FieldIssueCodes;
   }
-): Response {
+): { response: Response; errorCode: ErrorCode } {
   const contract = findEndpointContract(route.method, route.path);
   // Never emit an error code outside the frozen endpoint's declared errorCodes.
   const safeCode: ErrorCode =
@@ -46,7 +48,8 @@ function errorResponse(
   const parsed = ApiErrorSchema.safeParse(envelope);
   const body = parsed.success ? envelope : createApiError("INTERNAL_ERROR", requestId);
   const status = httpStatusForErrorCode(body.error.code);
-  return NextResponse.json(body, { status });
+  const response = NextResponse.json(body, { status });
+  return { response, errorCode: body.error.code };
 }
 
 /** Unified error boundary for all W2 route handlers. */
@@ -55,21 +58,37 @@ export async function runRoute(
   route: W2RouteContext,
   work: (requestId: string) => Promise<unknown> | unknown
 ): Promise<Response> {
+  const handle = startRequestLog(route);
   const requestId = resolveRequestId(request);
   try {
     const data = await work(requestId);
     // Allow handlers that need to attach cookies (cart token) to build their own Response.
-    if (data instanceof Response) return data;
-    return NextResponse.json({ data });
+    if (data instanceof Response) {
+      handle.completed(data.status);
+      return data;
+    }
+    const response = NextResponse.json({ data });
+    handle.completed(response.status);
+    return response;
   } catch (error) {
     if (error instanceof DomainError) {
-      return errorResponse(error.code, requestId, route, {
+      const { response, errorCode } = errorResponse(error.code, requestId, route, {
         ...(error.message ? { message: error.message } : {}),
         ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
         ...(error.fieldIssueCodes ? { fieldIssueCodes: error.fieldIssueCodes } : {})
       });
+      handle.completed(response.status, errorCode);
+      return response;
     }
-    return errorResponse("INTERNAL_ERROR", requestId, route);
+    let response: Response;
+    try {
+      ({ response } = errorResponse("INTERNAL_ERROR", requestId, route));
+    } catch (buildError) {
+      handle.unhandled(500);
+      throw buildError;
+    }
+    handle.unhandled(response.status);
+    return response;
   }
 }
 
