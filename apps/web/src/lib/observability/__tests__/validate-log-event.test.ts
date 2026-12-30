@@ -2,10 +2,27 @@ import { readFileSync } from "node:fs";
 import { ERROR_CODES } from "@lumora/core/contracts";
 import { describe, expect, it, vi } from "vitest";
 // prettier-ignore
-import { EVENT_REGISTRY, LOG_EVENTS, LOG_REJECTION_CODES, ROUTE_TEMPLATES, isSensitiveKey, type LogRejectionCode } from "../log-schema";
+import { EVENT_REGISTRY, LOG_EVENTS, LOG_REJECTION_CODES, PAGE_ROUTE_TEMPLATES, ROUTE_TEMPLATES, isSensitiveKey, type LogRejectionCode } from "../log-schema";
 import { validateLogEvent } from "../validate-log-event";
 // prettier-ignore
 const TS = "2026-01-02T03:04:05.678Z", ID = "123e4567-e89b-42d3-a456-426614174000", ID2 = "f47ac10b-58cc-4372-a567-0e02b2c3d479", completed = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ timestamp: TS, level: "info", event: "http.request.completed", request_id: ID, route: "/products/[slug]", http_method: "GET", status_code: 200, duration_ms: 12.5, ...over }), unhandled = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ ...completed(), event: "http.request.unhandled", level: "error", status_code: 500, error_code: "UNHANDLED_REQUEST", ...over }), startup = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ timestamp: TS, level: "error", event: "app.startup.failed", error_code: "APP_STARTUP_FAILED", ...over }), rejected = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ timestamp: TS, level: "error", event: "logging.schema_rejected", error_code: "LOG_SCHEMA_REJECTED", ...over }), omit = (obj: Record<string, unknown>, ...keys: string[]): Record<string, unknown> => { const out = { ...obj }; for (const key of keys) delete out[key]; return out; };
+const pageCompleted = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  timestamp: TS,
+  level: "info",
+  event: "page.render.completed",
+  route: "/[locale]/products/[slug]",
+  duration_ms: 2.5,
+  ...over
+});
+const pageFailed = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  timestamp: TS,
+  level: "error",
+  event: "page.render.failed",
+  route: "/[locale]/products/[slug]",
+  duration_ms: 2.5,
+  error_code: "PAGE_RENDER_FAILED",
+  ...over
+});
 // prettier-ignore
 function expectReject(input: unknown, code: LogRejectionCode): void { const result = validateLogEvent(input); expect(result.ok).toBe(false); if (result.ok) throw new Error("expected rejection"); expect(result.code).toBe(code); expect(LOG_REJECTION_CODES).toContain(result.code); expect(Object.keys(result).sort()).toEqual(["code", "ok"]); }
 // prettier-ignore
@@ -15,7 +32,7 @@ describe("validateLogEvent valid events", () => {
   it("accepts every event and preserves only allowed fields", () => {
     const full = completed({ status_code: 500, level: "error", error_code: "INTERNAL_ERROR", correlation_id: ID2, component: "health" });
     const min = completed();
-    for (const obj of [full, min, unhandled(), unhandled({ correlation_id: ID2, component: "web" }), startup(), startup({ correlation_id: ID2, component: "web" }), rejected()]) expectOk(obj);
+    for (const obj of [full, min, unhandled(), unhandled({ correlation_id: ID2, component: "web" }), startup(), startup({ correlation_id: ID2, component: "web" }), pageCompleted(), pageFailed(), rejected()]) expectOk(obj);
     const value = expectOk(min);
     expect(Object.keys(value).sort()).toEqual(["duration_ms", "event", "http_method", "level", "request_id", "route", "status_code", "timestamp"]);
     expect("correlation_id" in value).toBe(false); expect("component" in value).toBe(false); expect("error_code" in value).toBe(false);
@@ -57,7 +74,7 @@ describe("validateLogEvent rejections", () => {
     expectReject(startup({ route: "/" }), "FIELD_NOT_ALLOWED_FOR_EVENT");
     expectReject(rejected({ correlation_id: ID2 }), "FIELD_NOT_ALLOWED_FOR_EVENT");
     expectReject(rejected({ component: "web" }), "FIELD_NOT_ALLOWED_FOR_EVENT");
-    const bases: Record<string, Record<string, unknown>> = { "http.request.completed": completed({ status_code: 400, level: "warn", error_code: "BAD_REQUEST" }), "http.request.unhandled": unhandled(), "app.startup.failed": startup(), "logging.schema_rejected": rejected() };
+    const bases: Record<string, Record<string, unknown>> = { "http.request.completed": completed({ status_code: 400, level: "warn", error_code: "BAD_REQUEST" }), "http.request.unhandled": unhandled(), "app.startup.failed": startup(), "page.render.completed": pageCompleted(), "page.render.failed": pageFailed(), "logging.schema_rejected": rejected() };
     for (const event of LOG_EVENTS) { const base = bases[event] ?? {}; for (const field of EVENT_REGISTRY[event].required) expectReject(omit(base, field), "MISSING_REQUIRED_FIELD"); }
     expectReject(omit(completed(), "event"), "MISSING_REQUIRED_FIELD");
   });
@@ -112,11 +129,148 @@ describe("validateLogEvent rejections", () => {
   });
 });
 // prettier-ignore
+describe("page lifecycle events", () => {
+  it("accepts every page route template for completed and failed", () => {
+    expect(PAGE_ROUTE_TEMPLATES).toHaveLength(15);
+    for (const route of PAGE_ROUTE_TEMPLATES) {
+      expectOk(pageCompleted({ route }));
+      expectOk(pageFailed({ route }));
+    }
+    const rejectedRoutes = [
+      "/en",
+      "/en/products/x",
+      "/en/products/blue-shirt?utm=1",
+      "/products/[slug]",
+      "/[locale]/products/blue-shirt",
+      "/[locale]/products/[slug]?q=1",
+      "/[locale]/collections/foo",
+      "/[locale]/legal/unknown",
+      "https://example.invalid/en",
+      "/*",
+      "/health"
+    ];
+    for (const route of rejectedRoutes) {
+      expectReject(pageCompleted({ route }), "INVALID_ROUTE");
+      expectReject(pageFailed({ route }), "INVALID_ROUTE");
+    }
+  });
+  it("enforces the page level and error-code matrix", () => {
+    for (const level of ["warn", "error", "debug"]) {
+      expectReject(pageCompleted({ level }), "LEVEL_MISMATCH");
+    }
+    for (const level of ["info", "warn", "debug"]) {
+      expectReject(pageFailed({ level }), "LEVEL_MISMATCH");
+    }
+    expectReject(pageCompleted({ error_code: "PAGE_RENDER_FAILED" }), "FIELD_NOT_ALLOWED_FOR_EVENT");
+    expectReject(pageCompleted({ error_code: "INTERNAL_ERROR" }), "FIELD_NOT_ALLOWED_FOR_EVENT");
+    const missing = pageFailed();
+    delete missing.error_code;
+    expectReject(missing, "MISSING_REQUIRED_FIELD");
+    for (const error_code of ["UNHANDLED_REQUEST", "APP_STARTUP_FAILED", "LOG_SCHEMA_REJECTED"]) {
+      expectReject(pageFailed({ error_code }), "ERROR_CODE_NOT_ALLOWED");
+    }
+    expectReject(pageFailed({ error_code: "INTERNAL_ERROR" }), "ERROR_CODE_NOT_ALLOWED");
+    expectReject(pageFailed({ error_code: "raw exception sentinel" }), "INVALID_ERROR_CODE");
+  });
+  it("rejects request, correlation, component and unknown fields", () => {
+    const fields: Array<[string, unknown, LogRejectionCode]> = [
+      ["request_id", ID, "FIELD_NOT_ALLOWED_FOR_EVENT"],
+      ["http_method", "GET", "FIELD_NOT_ALLOWED_FOR_EVENT"],
+      ["status_code", 500, "FIELD_NOT_ALLOWED_FOR_EVENT"],
+      ["correlation_id", ID2, "FIELD_NOT_ALLOWED_FOR_EVENT"],
+      ["component", "web", "FIELD_NOT_ALLOWED_FOR_EVENT"],
+      ["slug", "blue-shirt", "UNKNOWN_KEY"],
+      ["params", { locale: "en" }, "UNKNOWN_KEY"],
+      ["Email", "sentinel.person@example.invalid", "SENSITIVE_KEY"]
+    ];
+    for (const [field, value, code] of fields) {
+      expectReject({ ...pageCompleted(), [field]: value }, code);
+      expectReject({ ...pageFailed(), [field]: value }, code);
+    }
+  });
+  it("rejects invalid page durations, control characters and overlong values", () => {
+    for (const duration_ms of [-1, -0.5, NaN, Infinity, -Infinity]) {
+      expectReject(pageCompleted({ duration_ms }), "INVALID_DURATION_MS");
+      expectReject(pageFailed({ duration_ms }), "INVALID_DURATION_MS");
+    }
+    for (const duration_ms of ["1", true, null, undefined]) {
+      expectReject(pageCompleted({ duration_ms }), "INVALID_FIELD_TYPE");
+      expectReject(pageFailed({ duration_ms }), "INVALID_FIELD_TYPE");
+    }
+    expectReject(pageCompleted({ duration_ms: [] }), "ARRAY_NOT_ALLOWED");
+    expectReject(pageFailed({ duration_ms: {} }), "NESTED_OBJECT");
+    const commonFields = ["route", "timestamp", "level", "event"];
+    const failedFields = [...commonFields, "error_code"];
+    const controls = ["\n", "\r", "\t", "\u0000", "\u2028", "\u2029", "\u007f", "\u0085"];
+    for (const field of commonFields) {
+      expectReject(pageCompleted({ [field]: "a".repeat(129) }), "STRING_TOO_LONG");
+    }
+    for (const field of failedFields) {
+      const base = field === "error_code" ? String(pageFailed()[field]) : "ok";
+      for (const ch of controls) {
+        expectReject(pageFailed({ [field]: `${base}${ch}` }), "CONTROL_CHARACTER");
+      }
+      expectReject(pageFailed({ [field]: "a".repeat(129) }), "STRING_TOO_LONG");
+    }
+    for (const field of ["route", "timestamp", "level"]) {
+      for (const ch of controls) {
+        expectReject(pageCompleted({ [field]: `/[locale]${ch}` }), "CONTROL_CHARACTER");
+      }
+    }
+    for (const timestamp of ["not-a-date", "2026-02-30T00:00:00.000Z", "2026-01-01T00:00:00Z"]) {
+      expectReject(pageCompleted({ timestamp }), "INVALID_TIMESTAMP");
+      expectReject(pageFailed({ timestamp }), "INVALID_TIMESTAMP");
+    }
+  });
+  it("never echoes page sentinels and reports only fixed rejection codes", () => {
+    const sentinels = [
+      "sentinel.person@example.invalid",
+      "T407_PAGE_ROUTE_SENTINEL",
+      "SYNTHETIC_EXCEPTION_MESSAGE_SENTINEL"
+    ];
+    for (const sentinel of sentinels) {
+      const inputs: unknown[] = [
+        pageCompleted({ route: sentinel }),
+        pageFailed({ route: sentinel }),
+        pageFailed({ error_code: sentinel }),
+        { ...pageCompleted(), Email: sentinel },
+        { ...pageFailed(), [sentinel]: "x" },
+        pageCompleted({ route: `/[locale]/products/${sentinel}?q=${sentinel}` })
+      ];
+      for (const input of inputs) {
+        const result = validateLogEvent(input);
+        expect(result.ok).toBe(false);
+        expect(Object.keys(result).sort()).toEqual(["code", "ok"]);
+        expect(JSON.stringify(result)).not.toContain(sentinel);
+        if (!result.ok) expect(result.code).not.toContain(sentinel);
+      }
+    }
+  });
+});
 describe("validateLogEvent safety", () => {
   it("never echoes synthetic sentinels in rejection results", () => {
-    const sentinels = ["sentinel.person@example.invalid", "SYNTHETIC_COOKIE_SENTINEL", "SYNTHETIC_AUTHORIZATION_SENTINEL", "SYNTHETIC_TOKEN_SENTINEL", "SYNTHETIC_DSN_SENTINEL", "SYNTHETIC_EXCEPTION_MESSAGE_SENTINEL"];
+    const sentinels = [
+      "sentinel.person@example.invalid",
+      "SYNTHETIC_COOKIE_SENTINEL",
+      "SYNTHETIC_AUTHORIZATION_SENTINEL",
+      "SYNTHETIC_TOKEN_SENTINEL",
+      "SYNTHETIC_DSN_SENTINEL",
+      "SYNTHETIC_EXCEPTION_MESSAGE_SENTINEL"
+    ];
     for (const sentinel of sentinels) {
-      const inputs: unknown[] = [{ ...completed(), Email: sentinel }, { ...completed(), [sentinel]: "x" }, completed({ request_id: sentinel }), completed({ route: sentinel }), completed({ event: sentinel }), completed({ level: sentinel }), completed({ http_method: sentinel }), completed({ timestamp: sentinel }), completed({ status_code: 500, level: "error", error_code: sentinel }), completed({ component: sentinel }), completed({ correlation_id: sentinel })];
+      const inputs: unknown[] = [
+        { ...completed(), Email: sentinel },
+        { ...completed(), [sentinel]: "x" },
+        completed({ request_id: sentinel }),
+        completed({ route: sentinel }),
+        completed({ event: sentinel }),
+        completed({ level: sentinel }),
+        completed({ http_method: sentinel }),
+        completed({ timestamp: sentinel }),
+        completed({ status_code: 500, level: "error", error_code: sentinel }),
+        completed({ component: sentinel }),
+        completed({ correlation_id: sentinel })
+      ];
       for (const input of inputs) {
         const result = validateLogEvent(input);
         expect(result.ok).toBe(false);
@@ -127,23 +281,50 @@ describe("validateLogEvent safety", () => {
     }
   });
   it("performs no output or network calls", () => {
-    const spies = [vi.spyOn(globalThis, "fetch"), vi.spyOn(console, "log"), vi.spyOn(console, "info"), vi.spyOn(console, "warn"), vi.spyOn(console, "error"), vi.spyOn(console, "debug"), vi.spyOn(process.stdout, "write"), vi.spyOn(process.stderr, "write")];
+    const spies = [
+      vi.spyOn(globalThis, "fetch"),
+      vi.spyOn(console, "log"),
+      vi.spyOn(console, "info"),
+      vi.spyOn(console, "warn"),
+      vi.spyOn(console, "error"),
+      vi.spyOn(console, "debug"),
+      vi.spyOn(process.stdout, "write"),
+      vi.spyOn(process.stderr, "write")
+    ];
     try {
-      for (const input of [completed(), unhandled(), startup(), rejected(), null, completed({ route: "/products/blue-shirt" }), { ...completed(), Email: "sentinel.person@example.invalid" }, completed({ event: "unknown.event" })]) validateLogEvent(input);
+      for (const input of [
+        completed(),
+        unhandled(),
+        startup(),
+        rejected(),
+        null,
+        completed({ route: "/products/blue-shirt" }),
+        { ...completed(), Email: "sentinel.person@example.invalid" },
+        completed({ event: "unknown.event" })
+      ])
+        validateLogEvent(input);
       for (const spy of spies) expect(spy).not.toHaveBeenCalled();
-    } finally { for (const spy of spies) spy.mockRestore(); }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
   it("production files have no network, output, or emitter surface", () => {
     const schema = readFileSync(new URL("../log-schema.ts", import.meta.url), "utf8");
     const validator = readFileSync(new URL("../validate-log-event.ts", import.meta.url), "utf8");
     for (const source of [schema, validator]) {
-      expect(source).not.toMatch(/from\s+["'](?:node:)?(?:http|https|http2|net|tls|dns|undici)["']/);
+      expect(source).not.toMatch(
+        /from\s+["'](?:node:)?(?:http|https|http2|net|tls|dns|undici)["']/
+      );
       expect(source).not.toMatch(/\b(fetch|WebSocket|XMLHttpRequest|console|process)\b/);
-      expect(source).not.toMatch(/\b(emitter|serializer|sink|stdout|stderr|fallback|randomUUID|generateRequestId|normalizeRoute)\b/i);
+      expect(source).not.toMatch(
+        /\b(emitter|serializer|sink|stdout|stderr|fallback|randomUUID|generateRequestId|normalizeRoute)\b/i
+      );
       expect(source).not.toContain("JSON.stringify");
       expect(source).not.toMatch(/export\s+default/);
     }
     expect(validator).not.toMatch(/\bany\b/);
-    expect(validator.match(/export\s+(?:function|const|let|var|class)\s+\w+/g)).toEqual(["export function validateLogEvent"]);
+    expect(validator.match(/export\s+(?:function|const|let|var|class)\s+\w+/g)).toEqual([
+      "export function validateLogEvent"
+    ]);
   });
 });

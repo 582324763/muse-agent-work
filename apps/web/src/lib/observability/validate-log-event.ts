@@ -1,6 +1,6 @@
 import { ERROR_CODES, type ErrorCode } from "@lumora/core/contracts";
 // prettier-ignore
-import { EVENT_REGISTRY, HTTP_METHODS, INTERNAL_LOG_ERROR_CODES, LOG_EVENTS, LOG_LEVELS, MAX_STRING_LENGTH, ROUTE_TEMPLATES, isSensitiveKey, type LogComponent, type LogEventName, type LogField, type LogHttpMethod, type LogRecord, type LogRejectionCode, type RouteTemplate } from "./log-schema";
+import { EVENT_REGISTRY, HTTP_METHODS, INTERNAL_LOG_ERROR_CODES, LOG_EVENTS, LOG_LEVELS, MAX_STRING_LENGTH, PAGE_ROUTE_TEMPLATES, ROUTE_TEMPLATES, isSensitiveKey, type LogComponent, type LogEventName, type LogField, type LogHttpMethod, type LogRecord, type LogRejectionCode, type PageRouteTemplate, type RouteTemplate } from "./log-schema";
 
 // prettier-ignore
 export type LogValidationResult = { readonly ok: true; readonly value: LogRecord } | { readonly ok: false; readonly code: LogRejectionCode };
@@ -9,6 +9,7 @@ export type LogValidationResult = { readonly ok: true; readonly value: LogRecord
 const FIELDS: readonly LogField[] = "timestamp level event request_id route http_method status_code duration_ms error_code component correlation_id".split(" ") as LogField[];
 const FIELD_SET: ReadonlySet<string> = new Set(FIELDS);
 const ROUTE_SET: ReadonlySet<string> = new Set(ROUTE_TEMPLATES);
+const PAGE_ROUTE_SET: ReadonlySet<string> = new Set(PAGE_ROUTE_TEMPLATES);
 const METHOD_SET: ReadonlySet<string> = new Set(HTTP_METHODS);
 const LEVEL_SET: ReadonlySet<string> = new Set(LOG_LEVELS);
 const EVENT_SET: ReadonlySet<string> = new Set(LOG_EVENTS);
@@ -82,6 +83,15 @@ function validate(input: unknown): LogValidationResult {
     durationMs = get("duration_ms") as number;
     if (!Number.isFinite(durationMs) || durationMs < 0) return reject("INVALID_DURATION_MS");
     if (event === "http.request.completed" && route === "/*" && statusCode !== 404) return reject("INVALID_ROUTE");
+  } else if (event === "page.render.completed" || event === "page.render.failed") {
+    const routeError = stringError(get("route"));
+    if (routeError !== null) return reject(routeError);
+    route = get("route") as string;
+    if (!PAGE_ROUTE_SET.has(route)) return reject("INVALID_ROUTE");
+    const durationError = numberError(get("duration_ms"));
+    if (durationError !== null) return reject(durationError);
+    durationMs = get("duration_ms") as number;
+    if (!Number.isFinite(durationMs) || durationMs < 0) return reject("INVALID_DURATION_MS");
   }
   let errorCode: string | undefined;
   if (has("error_code")) {
@@ -93,8 +103,10 @@ function validate(input: unknown): LogValidationResult {
   }
   if (event === "http.request.completed") {
     if (errorCode !== undefined && (statusCode === undefined || statusCode < 400 || !CORE_CODE_SET.has(errorCode))) return reject("ERROR_CODE_NOT_ALLOWED");
+  } else if (event === "page.render.completed") {
+    if (errorCode !== undefined) return reject("ERROR_CODE_NOT_ALLOWED");
   } else {
-    const requiredCode = event === "http.request.unhandled" ? "UNHANDLED_REQUEST" : event === "app.startup.failed" ? "APP_STARTUP_FAILED" : "LOG_SCHEMA_REJECTED";
+    const requiredCode = event === "http.request.unhandled" ? "UNHANDLED_REQUEST" : event === "app.startup.failed" ? "APP_STARTUP_FAILED" : event === "page.render.failed" ? "PAGE_RENDER_FAILED" : "LOG_SCHEMA_REJECTED";
     if (errorCode !== requiredCode) return reject("ERROR_CODE_NOT_ALLOWED");
   }
   let component: LogComponent | undefined, correlationId: string | undefined;
@@ -112,7 +124,7 @@ function validate(input: unknown): LogValidationResult {
     if (!UUID_V4.test(value)) return reject("INVALID_ID");
     correlationId = value;
   }
-  const expectedLevel = event === "http.request.completed" && statusCode !== undefined ? (statusCode < 400 ? "info" : statusCode < 500 ? "warn" : "error") : "error";
+  const expectedLevel = event === "http.request.completed" && statusCode !== undefined ? (statusCode < 400 ? "info" : statusCode < 500 ? "warn" : "error") : event === "page.render.completed" ? "info" : "error";
   if (level !== expectedLevel) return reject("LEVEL_MISMATCH");
   const correlation = correlationId !== undefined ? { correlation_id: correlationId } : {};
   const optionalComponent = component !== undefined ? { component } : {};
@@ -120,6 +132,8 @@ function validate(input: unknown): LogValidationResult {
   if (event === "http.request.completed") return { ok: true, value: { timestamp, level: level as "info" | "warn" | "error", event, request_id: requestId as string, route: route as RouteTemplate, http_method: httpMethod as LogHttpMethod, status_code: statusCode as number, duration_ms: durationMs as number, ...correlation, ...optionalComponent, ...optionalError } };
   if (event === "http.request.unhandled") return { ok: true, value: { timestamp, level: "error", event, request_id: requestId as string, route: route as RouteTemplate, http_method: httpMethod as LogHttpMethod, status_code: statusCode as number, duration_ms: durationMs as number, error_code: "UNHANDLED_REQUEST", ...correlation, ...optionalComponent } };
   if (event === "app.startup.failed") return { ok: true, value: { timestamp, level: "error", event, error_code: "APP_STARTUP_FAILED", ...correlation, ...(component !== undefined ? { component: "web" as const } : {}) } };
+  if (event === "page.render.completed") return { ok: true, value: { timestamp, level: "info", event, route: route as PageRouteTemplate, duration_ms: durationMs as number } };
+  if (event === "page.render.failed") return { ok: true, value: { timestamp, level: "error", event, route: route as PageRouteTemplate, duration_ms: durationMs as number, error_code: "PAGE_RENDER_FAILED" } };
   return { ok: true, value: { timestamp, level: "error", event: "logging.schema_rejected", error_code: "LOG_SCHEMA_REJECTED" } };
 }
 

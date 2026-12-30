@@ -7,11 +7,11 @@ export type LogHttpMethod = (typeof HTTP_METHODS)[number];
 export const LOG_COMPONENTS = ["web", "health"] as const;
 export type LogComponent = (typeof LOG_COMPONENTS)[number];
 // prettier-ignore
-export const INTERNAL_LOG_ERROR_CODES = ["UNHANDLED_REQUEST", "APP_STARTUP_FAILED", "LOG_SCHEMA_REJECTED"] as const;
+export const INTERNAL_LOG_ERROR_CODES = ["UNHANDLED_REQUEST", "APP_STARTUP_FAILED", "PAGE_RENDER_FAILED", "LOG_SCHEMA_REJECTED"] as const;
 export type InternalLogErrorCode = (typeof INTERNAL_LOG_ERROR_CODES)[number];
 export type LogErrorCode = ErrorCode | InternalLogErrorCode;
 // prettier-ignore
-export const LOG_EVENTS = ["http.request.completed", "http.request.unhandled", "app.startup.failed", "logging.schema_rejected"] as const;
+export const LOG_EVENTS = ["http.request.completed", "http.request.unhandled", "app.startup.failed", "page.render.completed", "page.render.failed", "logging.schema_rejected"] as const;
 export type LogEventName = (typeof LOG_EVENTS)[number];
 export const MAX_STRING_LENGTH = 128;
 // prettier-ignore
@@ -22,6 +22,24 @@ export const ROUTE_TEMPLATES = [
   "/api/categories", "/api/cart", "/api/cart/items", "/api/cart/items/[variantId]", "/health"
 ] as const;
 export type RouteTemplate = (typeof ROUTE_TEMPLATES)[number];
+export const PAGE_ROUTE_TEMPLATES = [
+  "/",
+  "/[locale]",
+  "/[locale]/collections",
+  "/[locale]/collections/[slug]",
+  "/[locale]/products/[slug]",
+  "/[locale]/cart",
+  "/[locale]/checkout",
+  "/[locale]/design-system",
+  "/[locale]/legal/contact",
+  "/[locale]/legal/cookie",
+  "/[locale]/legal/faq",
+  "/[locale]/legal/privacy",
+  "/[locale]/legal/refund",
+  "/[locale]/legal/shipping",
+  "/[locale]/legal/terms"
+] as const;
+export type PageRouteTemplate = (typeof PAGE_ROUTE_TEMPLATES)[number];
 // prettier-ignore
 export const SENSITIVE_KEY_TERMS: readonly string[] = [
   "email", "address", "phone", "mobile", "name", "ip", "location", "device", "user", "session",
@@ -44,7 +62,7 @@ export type LogField =
   | "status_code" | "duration_ms" | "error_code" | "component" | "correlation_id";
 // prettier-ignore
 export const EVENT_REGISTRY: Readonly<Record<LogEventName, {
-  readonly levelRule: "http_status" | "error";
+  readonly levelRule: "http_status" | "error" | "info";
   readonly required: readonly LogField[];
   readonly optional: readonly LogField[];
   readonly components: readonly LogComponent[];
@@ -66,6 +84,18 @@ export const EVENT_REGISTRY: Readonly<Record<LogEventName, {
     required: ["timestamp", "level", "event", "error_code"],
     optional: ["correlation_id", "component"],
     components: ["web"]
+  },
+  "page.render.completed": {
+    levelRule: "info",
+    required: ["timestamp", "level", "event", "route", "duration_ms"],
+    optional: [],
+    components: []
+  },
+  "page.render.failed": {
+    levelRule: "error",
+    required: ["timestamp", "level", "event", "route", "duration_ms", "error_code"],
+    optional: [],
+    components: []
   },
   "logging.schema_rejected": {
     levelRule: "error",
@@ -94,6 +124,21 @@ export interface AppStartupFailedLog {
   readonly timestamp: string; readonly level: "error"; readonly event: "app.startup.failed";
   readonly error_code: "APP_STARTUP_FAILED"; readonly correlation_id?: string; readonly component?: "web";
 }
+export interface PageRenderCompletedLog {
+  readonly timestamp: string;
+  readonly level: "info";
+  readonly event: "page.render.completed";
+  readonly route: PageRouteTemplate;
+  readonly duration_ms: number;
+}
+export interface PageRenderFailedLog {
+  readonly timestamp: string;
+  readonly level: "error";
+  readonly event: "page.render.failed";
+  readonly route: PageRouteTemplate;
+  readonly duration_ms: number;
+  readonly error_code: "PAGE_RENDER_FAILED";
+}
 // prettier-ignore
 export interface LoggingSchemaRejectedLog {
   readonly timestamp: string; readonly level: "error"; readonly event: "logging.schema_rejected";
@@ -103,6 +148,8 @@ export type LogRecord =
   | HttpRequestCompletedLog
   | HttpRequestUnhandledLog
   | AppStartupFailedLog
+  | PageRenderCompletedLog
+  | PageRenderFailedLog
   | LoggingSchemaRejectedLog;
 // prettier-ignore
 export const LOG_REJECTION_CODES = [
