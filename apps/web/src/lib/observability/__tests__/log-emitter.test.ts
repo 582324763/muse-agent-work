@@ -41,6 +41,21 @@ const VALID: Record<LogEventName, Record<string, unknown>> = {
     component: "web",
     correlation_id: ID
   },
+  "page.render.completed": {
+    timestamp: TS,
+    level: "info",
+    event: "page.render.completed",
+    route: "/[locale]/products/[slug]",
+    duration_ms: 12.5
+  },
+  "page.render.failed": {
+    timestamp: TS,
+    level: "error",
+    event: "page.render.failed",
+    route: "/[locale]/products/[slug]",
+    duration_ms: 12.5,
+    error_code: "PAGE_RENDER_FAILED"
+  },
   "logging.schema_rejected": {
     ...ERROR_BASE,
     event: "logging.schema_rejected",
@@ -216,6 +231,62 @@ describe("rejections and no echo", () => {
   });
 });
 
+describe("page lifecycle events", () => {
+  it("emits canonical JSON Lines with fixed key order for page events", () => {
+    const completedLine = `{"timestamp":"${TS}","level":"info","event":"page.render.completed","route":"/[locale]/products/[slug]","duration_ms":12.5}\n`;
+    const failedLine = `{"timestamp":"${TS}","level":"error","event":"page.render.failed","route":"/[locale]/products/[slug]","duration_ms":12.5,"error_code":"PAGE_RENDER_FAILED"}\n`;
+    const cases: Array<[LogEventName, string]> = [
+      ["page.render.completed", completedLine],
+      ["page.render.failed", failedLine]
+    ];
+    for (const [event, expected] of cases) {
+      const rec = recordingSink("written");
+      expect(emitterModule.createLogEmitter({ sink: rec.sink })(VALID[event])).toEqual({
+        ok: true,
+        status: "written"
+      });
+      expect(rec.lines).toEqual([expected]);
+      const line = rec.lines[0] as string;
+      expect(line.endsWith("\n") && !line.slice(0, -1).includes("\n")).toBe(true);
+      expect(/^[\x20-\x7e]+\n$/.test(line)).toBe(true);
+      expect(new TextDecoder().decode(new TextEncoder().encode(line))).toBe(line);
+      expect(Object.keys(JSON.parse(line) as object)).toEqual(Object.keys(VALID[event]));
+    }
+  });
+  it("rejects page events with sensitive keys, unknown fields or error objects", () => {
+    const email = SENT("PAGE_EMAIL");
+    rejects({ ...VALID["page.render.completed"], email }, email, "SENSITIVE_KEY");
+    const status = SENT("PAGE_STATUS");
+    rejects(
+      { ...VALID["page.render.failed"], status_code: status },
+      status,
+      "FIELD_NOT_ALLOWED_FOR_EVENT"
+    );
+    const unknown = SENT("PAGE_UNKNOWN");
+    rejects({ ...VALID["page.render.completed"], slug: unknown }, unknown, "UNKNOWN_KEY");
+    const msg = SENT("PAGE_ERROR_MESSAGE");
+    const stack = SENT("PAGE_ERROR_STACK");
+    const err = new Error(msg);
+    err.stack = stack;
+    const rec = rejects(err, msg);
+    for (const leak of leakForms(stack)) expect(rec.lines[0]).not.toContain(leak);
+    const fieldError = new Error(SENT("PAGE_FIELD_ERROR"));
+    rejects(
+      { ...VALID["page.render.failed"], route: fieldError },
+      SENT("PAGE_FIELD_ERROR"),
+      "INVALID_FIELD_TYPE"
+    );
+    rejects(
+      { ...VALID["page.render.completed"], error_code: "PAGE_RENDER_FAILED" },
+      "PAGE_RENDER_FAILED",
+      "FIELD_NOT_ALLOWED_FOR_EVENT"
+    );
+    const missingCode = { ...VALID["page.render.failed"] };
+    delete missingCode.error_code;
+    const missing = SENT("PAGE_MISSING_CODE");
+    rejects({ ...missingCode, route: missing }, missing, "MISSING_REQUIRED_FIELD");
+  });
+});
 describe("default stdout sink", () => {
   it("maps stdout write results and never retries", () => {
     const valid = VALID["http.request.completed"];
@@ -748,6 +819,9 @@ describe("C2 static and runtime isolation", () => {
       const rec = recordingSink("written");
       const emit = fresh.createLogEmitter({ sink: rec.sink });
       expect(emit(C)).toEqual({ ok: true, status: "written" });
+      for (const event of ["page.render.completed", "page.render.failed"] as const) {
+        expect(emit(VALID[event])).toEqual({ ok: true, status: "written" });
+      }
       expect(emit({ bad: true })).toEqual({ ok: false, status: "rejected", fallback: "written" });
       const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => {
         throw new Error("stdout blocked");
