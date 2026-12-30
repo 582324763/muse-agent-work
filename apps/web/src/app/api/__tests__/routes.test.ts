@@ -1,6 +1,6 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { NextResponse } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiErrorSchema,
   CartSchema,
@@ -14,6 +14,7 @@ import {
   InMemoryCartRepository,
   InMemoryCatalogRepository,
   getCartRepository,
+  getCatalogRepository,
   resetDomainRepositories,
   setCartRepository,
   setCatalogRepository,
@@ -34,6 +35,8 @@ import { GET as getCart } from "../cart/route";
 import { POST as postCartItem } from "../cart/items/route";
 import { PATCH as patchCartItem, DELETE as deleteCartItem } from "../cart/items/[variantId]/route";
 import { attachCartCookie, getServices, LUMORA_CART_COOKIE } from "../_lib/runtime";
+import { GET as getHealth } from "../../health/route";
+import { isSensitiveKey } from "../../../lib/observability/log-schema";
 
 const T0 = "2026-12-01T00:00:00.000Z";
 const CATEGORY_ID = "10000000-0000-4000-8000-000000000001";
@@ -132,6 +135,201 @@ function extractCartCookie(response: Response): string {
   expect(setCookie).toContain("HttpOnly");
   return setCookie!.split(";")[0]!;
 }
+
+type LogRec = Record<string, unknown>;
+type StdoutMode = "ok" | "false" | "throw";
+const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug", "trace"] as const;
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const BASE_KEYS = "timestamp,level,event,request_id,route,http_method,status_code,duration_ms";
+const ERROR_KEYS = `${BASE_KEYS},error_code`;
+const LOG_ROUTES = [
+  "/api/products",
+  "/api/products/[slug]",
+  "/api/categories",
+  "/api/cart",
+  "/api/cart/items",
+  "/api/cart/items/[variantId]"
+];
+const SENT = {
+  email: "t407.sentinel+leak@example.invalid",
+  address: "T407_SENTINEL_ADDRESS_742_EVERGREEN",
+  phone: "+1-555-0100-4079",
+  cookie: "T407_SENTINEL_CART_TOKEN_9f3a7c2e1b4d5a6f",
+  bearer: "T407_SENTINEL_BEARER_7c1e4b8d2e6f",
+  csrf: "T407_SENTINEL_CSRF_4b8d2e6f",
+  dsn: "https://T407_SENTINEL_DSN_KEY@dsn.invalid/407",
+  database: "postgres://t407_sentinel_user:T407_SENTINEL_DB_PASS@db.invalid:5432/lumora",
+  query: "T407_SENTINEL_QUERY_9f3a7c2e",
+  body: "T407_SENTINEL_BODY_7c1e4b8d",
+  requestId: "T407_SENTINEL_X_REQUEST_ID_2e6f",
+  error: "T407_SENTINEL_ERROR_MESSAGE_9f3a",
+  slug: "t407-sentinel-slug-9f3a",
+  variantId: "30000000-0000-4000-8000-0000000000aa"
+} as const;
+const SENTINELS = Object.values(SENT);
+const FORBIDDEN_KEY_MARKERS = [
+  '"cookie"',
+  '"authorization"',
+  '"x-request-id"',
+  '"email"',
+  '"phone"',
+  '"address"',
+  '"token"',
+  '"csrf"',
+  '"dsn"',
+  '"database"',
+  '"query"',
+  '"body"',
+  '"message"',
+  '"stack"',
+  '"url"'
+];
+type Cap = { out: Buffer[]; err: Buffer[]; con: unknown[][]; mode: StdoutMode; writes: number };
+const cap: Cap = { out: [], err: [], con: [], mode: "ok", writes: 0 };
+const toBuffer = (chunk: unknown, encoding: unknown): Buffer => {
+  if (Buffer.isBuffer(chunk)) return Buffer.from(chunk);
+  if (chunk instanceof Uint8Array) return Buffer.from(chunk);
+  const enc = typeof encoding === "string" ? (encoding as BufferEncoding) : "utf8";
+  return Buffer.from(typeof chunk === "string" ? chunk : String(chunk), enc);
+};
+const parseLog = (raw: Buffer): LogRec => {
+  expect(raw.length).toBeGreaterThan(0);
+  expect(raw.at(-1)).toBe(0x0a);
+  expect(raw.subarray(0, -1).some((b) => b === 0x0a || b === 0x0d)).toBe(false);
+  const rec = JSON.parse(raw.subarray(0, -1).toString("utf8")) as LogRec;
+  expect(Object.keys(rec).join(",")).toBe(rec.error_code === undefined ? BASE_KEYS : ERROR_KEYS);
+  expect(LOG_ROUTES).toContain(rec.route);
+  expect(rec.http_method).toBe(String(rec.http_method).toUpperCase());
+  const status = rec.status_code as number;
+  expect([typeof status, status >= 100, status <= 599]).toEqual(["number", true, true]);
+  const d = rec.duration_ms as number;
+  expect([typeof d, Number.isFinite(d), d >= 0]).toEqual(["number", true, true]);
+  expect(rec.timestamp).toMatch(UTC_MS);
+  expect(rec.request_id).toMatch(UUID_V4);
+  expect(["http.request.completed", "http.request.unhandled"]).toContain(rec.event);
+  const level = status < 400 ? "info" : status < 500 ? "warn" : "error";
+  expect(rec.level).toBe(rec.event === "http.request.unhandled" ? "error" : level);
+  if (rec.event === "http.request.unhandled") {
+    expect([rec.status_code, rec.error_code]).toEqual([500, "UNHANDLED_REQUEST"]);
+  }
+  const text = raw.toString("utf8");
+  for (const leak of [...SENTINELS, "test-candle", VARIANT_ID]) expect(text).not.toContain(leak);
+  for (const marker of FORBIDDEN_KEY_MARKERS) expect(text).not.toContain(marker);
+  for (const [, k] of text.matchAll(/"([^"]+)"\s*:/g)) expect(isSensitiveKey(k!)).toBe(false);
+  return rec;
+};
+const expectOneLog = (
+  before: number,
+  response: Response,
+  want: { route: string; method: string; event?: string; errorCode?: string }
+): LogRec => {
+  const lines = cap.out.slice(before);
+  expect(lines).toHaveLength(1);
+  const rec = parseLog(lines[0]!);
+  expect(rec.event).toBe(want.event ?? "http.request.completed");
+  expect(rec.route).toBe(want.route);
+  expect(rec.http_method).toBe(want.method);
+  expect(rec.status_code).toBe(response.status);
+  expect(rec.error_code).toBe(want.errorCode);
+  const level = response.status < 400 ? "info" : response.status < 500 ? "warn" : "error";
+  expect(rec.level).toBe(want.event === "http.request.unhandled" ? "error" : level);
+  return rec;
+};
+const sHeaders = (extra: Record<string, string> = {}): Record<string, string> => ({
+  authorization: `Bearer ${SENT.bearer}`,
+  "x-csrf-token": SENT.csrf,
+  "x-request-id": SENT.requestId,
+  "x-contact-email": SENT.email,
+  "x-shipping-address": SENT.address,
+  "x-contact-phone": SENT.phone,
+  "x-dsn": SENT.dsn,
+  "x-database-url": SENT.database,
+  ...extra
+});
+const cHeaders = (): Record<string, string> =>
+  sHeaders({ cookie: `${LUMORA_CART_COOKIE}=${SENT.cookie}` });
+const jHeaders = (withCookie = false): Record<string, string> =>
+  sHeaders({
+    "content-type": "application/json",
+    ...(withCookie ? { cookie: `${LUMORA_CART_COOKIE}=${SENT.cookie}` } : {})
+  });
+const boomError = (): Error => new Error(`boom ${SENT.error} ${SENT.dsn} ${SENT.database}`);
+const seedCart = async (quantity = 1): Promise<void> => {
+  const before = cap.out.length;
+  const res = await postCartItem(
+    new Request("http://localhost/api/cart/items", {
+      method: "POST",
+      headers: jHeaders(true),
+      body: JSON.stringify({ variantId: VARIANT_ID, quantity })
+    })
+  );
+  expect(res.status).toBe(200);
+  expectOneLog(before, res, { route: "/api/cart/items", method: "POST" });
+};
+beforeEach(() => {
+  Object.assign(cap, { out: [], err: [], con: [], mode: "ok", writes: 0 });
+  vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown, encoding?: unknown) => {
+    cap.writes += 1;
+    if (cap.mode === "throw") throw new Error("stdout write failed");
+    cap.out.push(toBuffer(chunk, encoding));
+    return cap.mode !== "false";
+  }) as never);
+  vi.spyOn(process.stderr, "write").mockImplementation(((chunk: unknown, encoding?: unknown) => {
+    cap.err.push(toBuffer(chunk, encoding));
+    return true;
+  }) as never);
+  for (const method of CONSOLE_METHODS) {
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      cap.con.push(args);
+    });
+  }
+});
+afterEach(() => {
+  expect(cap.err).toEqual([]);
+  expect(cap.con).toEqual([]);
+  for (const raw of cap.out) parseLog(raw);
+  const all = Buffer.concat(cap.out).toString("utf8");
+  for (const leak of [...SENTINELS, "test-candle", VARIANT_ID]) expect(all).not.toContain(leak);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+const LOG_CHAIN = [
+  "../_lib/http.ts",
+  "../_lib/request-logging.ts",
+  "../../../lib/observability/log-emitter.ts",
+  "../../../lib/observability/log-schema.ts",
+  "../../../lib/observability/validate-log-event.ts",
+  "../../../lib/observability/stdout-log-sink.ts"
+];
+const ALLOWED_IMPORTS = new Set([
+  "next/server",
+  "@lumora/core/contracts",
+  "@lumora/core/server",
+  "node:crypto",
+  "node:perf_hooks",
+  "./log-schema",
+  "./stdout-log-sink",
+  "./validate-log-event",
+  "./request-logging",
+  "../../../lib/observability/log-schema",
+  "../../../lib/observability/log-emitter"
+]);
+const IMPORT_RE = /\b(?:from|import|require)\s*\(?\s*["']([^"']+)["']/g;
+const EGRESS_PATTERNS = [
+  /https?:\/\/|wss?:\/\//,
+  /(?:postgres|postgresql|mysql|mongo|redis|amqp|grpc):\/\//,
+  /\b(?:require|import)\s*\(/,
+  /\bfetch\s*\(|new\s+WebSocket|XMLHttpRequest|process\.env/,
+  /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{20,}/,
+  /AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[baprs]-[A-Za-z0-9-]+/,
+  /@sentry\/|\b(?:axios|ky|got|superagent|node-fetch|undici|winston|pino|bunyan)\b/,
+  /\b(?:log4js|datadog|newrelic)\b/
+];
+const egressViolations = (src: string): string[] => [
+  ...[...src.matchAll(IMPORT_RE)].map((m) => m[1]!).filter((s) => !ALLOWED_IMPORTS.has(s)),
+  ...EGRESS_PATTERNS.flatMap((re) => src.match(re) ?? [])
+];
 
 beforeEach(() => {
   resetDomainRepositories();
@@ -819,5 +1017,203 @@ describe("API boundary", () => {
   it("exposes only catalog and cart route directories", () => {
     const entries = readdirSync(new URL("../", import.meta.url)).sort();
     expect(entries).toEqual(["__tests__", "_lib", "cart", "categories", "products"]);
+  });
+});
+
+describe("T407 API structured request log acceptance matrix", () => {
+  type Exp = { status: number; code?: ErrorCode; field?: string; ev?: string; setup?: () => void };
+  const r = (
+    path: string,
+    headers: Record<string, string> = sHeaders(),
+    init?: RequestInit
+  ): Request => new Request(`http://localhost${path}`, { headers, ...init });
+  const v = (field: string): Exp => ({ status: 422, code: "VALIDATION_ERROR", field });
+  const unauth: Exp = { status: 401, code: "UNAUTHENTICATED" };
+  const check = async (run: () => Promise<Response>, route: string, method: string, c: Exp) => {
+    c.setup?.();
+    const before = cap.out.length;
+    const res = await run();
+    expect(res.status).toBe(c.status);
+    if (c.code) {
+      const env = await expectApiError(res, c.code, c.field);
+      expect(JSON.stringify(env)).not.toContain(SENT.error);
+      if (c.ev !== "http.request.unhandled") expect(env.error.requestId).toBe(SENT.requestId);
+    }
+    const unhandledEvent = c.ev === "http.request.unhandled";
+    expectOneLog(before, res, {
+      route,
+      method,
+      ...(c.ev ? { event: c.ev } : {}),
+      ...(c.code ? { errorCode: unhandledEvent ? "UNHANDLED_REQUEST" : c.code } : {})
+    });
+  };
+  const forRoute = (route: string, method: string) => (run: () => Promise<Response>, exp: Exp) =>
+    check(run, route, method, exp);
+  const repoOf = (repo: "catalog" | "cart") =>
+    repo === "catalog" ? getCatalogRepository() : getCartRepository();
+  const unhandled = (repo: "catalog" | "cart", method: string): Exp => ({
+    status: 500,
+    code: "INTERNAL_ERROR",
+    ev: "http.request.unhandled",
+    setup: () => {
+      const target = repoOf(repo) as unknown as Record<string, () => Promise<unknown>>;
+      vi.spyOn(target, method).mockRejectedValue(boomError());
+    }
+  });
+  const snap = async (res: Response) => {
+    const body = Buffer.from(await res.arrayBuffer());
+    const headers = [...res.headers.entries()].map(([k, v]) => `${k}:${v}`).sort();
+    return {
+      status: res.status,
+      text: body.toString("utf8"),
+      raw: JSON.stringify([res.status, Array.from(body), headers])
+    };
+  };
+  const req =
+    (fn: (request: Request) => Promise<Response>) =>
+    (path: string, headers = sHeaders()) =>
+      fn(r(path, headers));
+  const prods = req(getProducts);
+  const cats = req(getCategories);
+  const cartGet = (path = "/api/cart", headers = sHeaders()) => getCart(r(path, headers));
+
+  it("covers GET /api/products", async () => {
+    const c = forRoute("/api/products", "GET");
+    const q = `/api/products?q=${SENT.query}`;
+    await c(() => prods(q, cHeaders()), { status: 200 });
+    await c(() => prods(`/api/products?page=0&probe=${SENT.query}`), v("page"));
+    await c(() => prods(q), unhandled("catalog", "listActiveProducts"));
+  });
+
+  it("covers GET /api/products/[slug]", async () => {
+    const c = forRoute("/api/products/[slug]", "GET");
+    const bySlug = (path: string, slug = "test-candle") =>
+      getProductBySlug(r(path, sHeaders()), params({ slug }));
+    const sent = `/api/products/${SENT.slug}`;
+    await c(() => bySlug("/api/products/test-candle?displayCurrency=USD"), { status: 200 });
+    await c(() => bySlug(`${sent}?displayCurrency=EUR`, SENT.slug), v("displayCurrency"));
+    await c(() => bySlug(sent, SENT.slug), unhandled("catalog", "getActiveProductBySlug"));
+  });
+
+  it("covers GET /api/categories", async () => {
+    const c = forRoute("/api/categories", "GET");
+    await c(() => cats("/api/categories"), { status: 200 });
+    await c(() => cats(`/api/categories?unexpected=1&probe=${SENT.query}`), v("unexpected"));
+    await c(() => cats("/api/categories"), unhandled("catalog", "listCategories"));
+  });
+
+  it("covers GET /api/cart", async () => {
+    const c = forRoute("/api/cart", "GET");
+    await seedCart(1);
+    await c(() => cartGet("/api/cart?displayCurrency=USD", cHeaders()), { status: 200 });
+    await c(() => cartGet(), unauth);
+    await c(() => cartGet("/api/cart", cHeaders()), unhandled("cart", "getOrCreate"));
+  });
+
+  it("covers POST /api/cart/items", async () => {
+    const c = forRoute("/api/cart/items", "POST");
+    const post = (body: string, headers = jHeaders()) =>
+      postCartItem(r("/api/cart/items", headers, { method: "POST", body }));
+    const reqBody = (quantity: number) => JSON.stringify({ variantId: VARIANT_ID, quantity });
+    await c(() => post(reqBody(1), jHeaders(true)), { status: 200 });
+    await c(() => post(`{broken ${SENT.body}`), { status: 400, code: "BAD_REQUEST" });
+    await c(() => post(reqBody(0)), v("quantity"));
+    await c(() => post(reqBody(1), jHeaders(true)), unhandled("cart", "withCartTransaction"));
+  });
+
+  it("covers PATCH /api/cart/items/[variantId]", async () => {
+    const c = forRoute("/api/cart/items/[variantId]", "PATCH");
+    const patch = (variantId: string, body: string, withCookie = true) =>
+      patchCartItem(
+        r(`/api/cart/items/${variantId}`, jHeaders(withCookie), { method: "PATCH", body }),
+        params({ variantId })
+      );
+    await seedCart(1);
+    const qty = (quantity: number) => JSON.stringify({ quantity });
+    await c(() => patch(VARIANT_ID, qty(2)), { status: 200 });
+    await c(() => patch(SENT.variantId, qty(1), false), unauth);
+    await c(() => patch(VARIANT_ID, qty(0)), v("quantity"));
+    await c(() => patch(SENT.variantId, qty(1)), unhandled("cart", "withCartTransaction"));
+  });
+
+  it("covers DELETE /api/cart/items/[variantId]", async () => {
+    const c = forRoute("/api/cart/items/[variantId]", "DELETE");
+    const remove = (variantId: string, headers = cHeaders()) =>
+      deleteCartItem(
+        r(`/api/cart/items/${variantId}`, headers, { method: "DELETE" }),
+        params({ variantId })
+      );
+    await seedCart(1);
+    await c(() => remove(VARIANT_ID), { status: 200 });
+    await c(() => remove(SENT.variantId, sHeaders()), unauth);
+    await c(() => remove(SENT.variantId), unhandled("cart", "withCartTransaction"));
+  });
+
+  it("keeps success and fixed-request-id errors byte-identical across stdout modes", async () => {
+    const snaps: string[] = [];
+    const headers = { "x-request-id": "fixed-resp-id-407" };
+    for (const mode of ["ok", "false", "throw"] as const) {
+      cap.mode = mode;
+      const [before, tries] = [cap.out.length, cap.writes];
+      const ok = await snap(await prods("/api/products?displayCurrency=USD", headers));
+      const err = await snap(await prods("/api/products?page=0", headers));
+      snaps.push(ok.raw, err.raw);
+      expect([ok.status, err.status, JSON.parse(err.text).error.requestId]).toEqual([
+        200,
+        422,
+        "fixed-resp-id-407"
+      ]);
+      const used = [cap.out.length - before, cap.writes - tries];
+      expect(used).toEqual([mode === "throw" ? 0 : 2, 2]);
+    }
+    expect(snaps.slice(2)).toEqual([...snaps.slice(0, 2), ...snaps.slice(0, 2)]);
+  });
+
+  it("keeps GET /health silent and canonical even when stdout throws", async () => {
+    cap.mode = "throw";
+    for (let i = 0; i < 2; i += 1) {
+      const res = await getHealth();
+      expect([res.status, await res.text(), [...res.headers.keys()].sort()]).toEqual([
+        200,
+        '{"status":"ok"}',
+        ["cache-control", "content-type"]
+      ]);
+    }
+    expect([cap.out.length, cap.err.length, cap.con.length, cap.writes]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("makes zero outbound calls and imports no network module in the logging chain", async () => {
+    const forbidden = vi.fn(() => {
+      throw new Error("network forbidden");
+    });
+    vi.stubGlobal("fetch", forbidden);
+    vi.stubGlobal("WebSocket", forbidden);
+    vi.stubGlobal("XMLHttpRequest", forbidden);
+    const before = cap.out.length;
+    const ok = await prods("/api/products?q=candle", sHeaders());
+    const bad = await cats("/api/categories?unexpected=1", sHeaders());
+    vi.spyOn(getCatalogRepository(), "listCategories").mockRejectedValue(boomError());
+    const boom = await cats("/api/categories", sHeaders());
+    expect([ok.status, bad.status, boom.status, cap.out.length - before]).toEqual([
+      200, 422, 500, 3
+    ]);
+    expect(forbidden).not.toHaveBeenCalled();
+    for (const file of LOG_CHAIN) {
+      expect(egressViolations(readFileSync(new URL(file, import.meta.url), "utf8"))).toEqual([]);
+    }
+    const canaries = [
+      'import "node:http"',
+      'require("axios")',
+      '"https://x.co"',
+      '"sk_live_abcd1234"'
+    ];
+    for (const sample of canaries) expect(egressViolations(sample).length).toBeGreaterThan(0);
+  });
+
+  it("detects forbidden key markers and compound sensitive keys", () => {
+    const bad = JSON.stringify({ "x-csrf-token": 1, cart_token: 2, cookie: 3 });
+    const keys = [...bad.matchAll(/"([^"]+)"\s*:/g)].map(([, k]) => k!);
+    expect(keys.filter(isSensitiveKey)).toHaveLength(3);
+    expect(FORBIDDEN_KEY_MARKERS.filter((m) => bad.includes(m))).toEqual(['"cookie"']);
   });
 });
