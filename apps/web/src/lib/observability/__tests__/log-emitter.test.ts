@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENT_REGISTRY, LOG_EVENTS, type LogEventName } from "../log-schema";
+import { SENSITIVE_KEY_TERMS, isSensitiveKey } from "../log-schema";
 import * as sinkModule from "../stdout-log-sink";
 import * as emitterModule from "../log-emitter";
+import { validateLogEvent } from "../validate-log-event";
 
 const TS = "2026-02-03T04:05:06.789Z";
 const ID = "123e4567-e89b-42d3-a456-426614174000";
@@ -71,13 +73,76 @@ function expectRejected(input: unknown, sentinel: string): void {
   for (const leak of leaks) expect(raw).not.toContain(leak);
 }
 
+type RecordingSink = { sink: sinkModule.LogSink; lines: string[]; write: ReturnType<typeof vi.fn> };
+
+function recordingSink(ret: unknown, throwNonError = false): RecordingSink {
+  const lines: string[] = [];
+  const write = vi.fn((line: string) => {
+    lines.push(line);
+    if (ret instanceof Error || throwNonError) throw ret;
+    return ret as sinkModule.LogWriteStatus;
+  });
+  return { sink: { write }, lines, write };
+}
+
+function leakForms(sentinel: string): string[] {
+  const digest = createHash("sha256").update(sentinel).digest("hex");
+  return [
+    sentinel,
+    sentinel.slice(0, 10),
+    digest,
+    Buffer.from(sentinel, "utf8").toString("base64"),
+    Buffer.from(digest, "utf8").toString("base64")
+  ];
+}
+
+function expectFixedOnSink(lines: string[], sentinel: string): void {
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toBe(FIXED);
+  for (const leak of leakForms(sentinel)) expect(lines[0]).not.toContain(leak);
+}
+
+function expectRejectedFixed(input: unknown, sentinel: string): RecordingSink {
+  const rec = recordingSink("written");
+  expect(emitterModule.createLogEmitter({ sink: rec.sink })(input)).toEqual({
+    ok: false,
+    status: "rejected",
+    fallback: "written"
+  });
+  expect(rec.write).toHaveBeenCalledTimes(1);
+  expect(rec.write).toHaveBeenCalledWith(FIXED);
+  expectFixedOnSink(rec.lines, sentinel);
+  return rec;
+}
+
+function rejects(input: unknown, sentinel: string, code?: string): RecordingSink {
+  if (code !== undefined) expect(validateLogEvent(input)).toEqual({ ok: false, code });
+  return expectRejectedFixed(input, sentinel);
+}
+
+const diagnosticSpies: Array<{ mock: { calls: unknown[] } }> = [];
+
+function installDiagnosticSpies(): void {
+  const noop = () => undefined;
+  diagnosticSpies.push(vi.spyOn(process.stderr, "write").mockImplementation((() => true) as never));
+  for (const method of ["log", "info", "warn", "error", "debug", "trace"] as const) {
+    diagnosticSpies.push(vi.spyOn(console, method).mockImplementation(noop));
+  }
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(TS) });
+  installDiagnosticSpies();
 });
 
 afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
+  try {
+    for (const spy of diagnosticSpies) expect(spy).not.toHaveBeenCalled();
+  } finally {
+    diagnosticSpies.length = 0;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
 });
 
 describe("exports and factory", () => {
@@ -196,6 +261,263 @@ describe("injected sink results and failure isolation", () => {
       const emit = emitterModule.createLogEmitter({ sink });
       expect(emit({ bad: true })).toEqual({ ok: false, status: "rejected", fallback });
       expect(lines).toEqual([FIXED]);
+    }
+  });
+});
+
+const C = VALID["http.request.completed"];
+const F = VALID["app.startup.failed"];
+const CL = `{"timestamp":"${TS}","level":"error","event":"http.request.completed","request_id":"${ID}","route":"/products/[slug]","http_method":"GET","status_code":500,"duration_ms":12.5,"correlation_id":"${ID}","component":"health","error_code":"INTERNAL_ERROR"}\n`;
+const SPEC = EVENT_REGISTRY["http.request.completed"];
+const CFIELDS = [...SPEC.required, ...SPEC.optional];
+const SF = "timestamp level event request_id route http_method".split(" ");
+SF.push("error_code", "component", "correlation_id");
+const CTRL = ["\0", "\t", "\n", "\r", "\u007f", "\u0085", "\u009f", "\u2028", "\u2029"];
+const FRS = `{"timestamp":"${TS}","level":"error","event":"logging.schema_rejected","error_code":"LOG_SCHEMA_REJECTED"}`;
+const FR = JSON.parse(FRS) as Record<string, unknown>;
+function wrote(rec: RecordingSink, line: string): void {
+  expect(rec.write).toHaveBeenCalledTimes(1);
+  expect(rec.write).toHaveBeenCalledWith(line);
+  expect(rec.lines).toEqual([line]);
+}
+function runSink(rec: RecordingSink, input: unknown, result: unknown, line: string): void {
+  expect(emitterModule.createLogEmitter({ sink: rec.sink })(input)).toEqual(result);
+  wrote(rec, line);
+}
+describe("C2 rejection matrix", () => {
+  it("rejects all adversarial inputs with exact codes and fixed output", () => {
+    for (const term of SENSITIVE_KEY_TERMS) {
+      const s = SENT(`TERM_${term}`);
+      expect(isSensitiveKey(term)).toBe(true);
+      rejects({ ...COMPLETED, [term]: s }, s, "SENSITIVE_KEY");
+    }
+    const keyText =
+      "Email eMail API_KEY api-key api_key Set-Cookie set_cookie x-auth-token xAuthToken x-api-key passwordHash Authorization e\uFF4Dail";
+    for (const key of keyText.split(" ")) {
+      const s = SENT(`KEY_${key.replace(/[^A-Za-z0-9]/g, "_")}`);
+      expect(isSensitiveKey(key)).toBe(true);
+      rejects({ ...COMPLETED, [key]: s }, s, "SENSITIVE_KEY");
+    }
+    const u = SENT("UNKNOWN_FIELD");
+    const uk = `zz_${u}`;
+    expect(isSensitiveKey(uk)).toBe(false);
+    rejects({ ...COMPLETED, [uk]: u }, u, "UNKNOWN_KEY");
+    const sym = SENT("SYMBOL_KEY");
+    rejects({ ...COMPLETED, [Symbol("t407")]: sym }, sym, "UNKNOWN_KEY");
+    const dis: Array<[string, string]> = [
+      ["app.startup.failed", "route"],
+      ["logging.schema_rejected", "correlation_id"]
+    ];
+    dis.push(["logging.schema_rejected", "component"]);
+    for (const [event, field] of dis) {
+      const s = SENT(`DISALLOWED_${field}`);
+      const base = VALID[event as LogEventName];
+      rejects({ ...base, [field]: s }, s, "FIELD_NOT_ALLOWED_FOR_EVENT");
+    }
+    for (const event of LOG_EVENTS) {
+      const req = EVENT_REGISTRY[event].required;
+      for (const removed of req) {
+        const s = SENT(`MISSING_${event.replace(/\./g, "_")}_${removed}`);
+        const donor = req.find((f) => f !== "event" && f !== removed) ?? req[0];
+        const input: Record<string, unknown> = { ...VALID[event] };
+        delete input[removed];
+        if (donor !== undefined) input[donor] = s;
+        rejects(input, s, "MISSING_REQUIRED_FIELD");
+      }
+    }
+    expect(CFIELDS).toHaveLength(11);
+    for (const field of CFIELDS) {
+      const o = SENT(`NESTED_OBJ_${field}`);
+      rejects({ ...C, [field]: { [o]: o } }, o);
+      const a = SENT(`NESTED_ARR_${field}`);
+      rejects({ ...C, [field]: [a] }, a);
+    }
+    const root = SENT("ERROR_ROOT");
+    rejects(new Error(root), root);
+    const fe = SENT("ERROR_FIELD");
+    rejects({ ...C, error_code: new Error(fe) }, fe);
+    rejects({ ...F, component: new Error(fe) }, fe);
+    const msg = SENT("ERROR_MESSAGE");
+    const stk = SENT("ERROR_STACK");
+    const err = new Error(msg);
+    err.stack = stk;
+    const rec = rejects(err, msg);
+    for (const leak of leakForms(stk)) expect(rec.lines[0]).not.toContain(leak);
+    for (const key of ["message", "stack"]) {
+      const s = SENT(`RECORD_${key.toUpperCase()}`);
+      rejects({ ...VALID["http.request.unhandled"], [key]: s }, s, "SENSITIVE_KEY");
+    }
+    const events: Array<[string, string]> = [
+      [`http.request.${SENT("UNREGISTERED")}`, SENT("UNREGISTERED")],
+      ["totally.unknown.event", SENT("UNKNOWN_EVENT")],
+      ["HTTP.REQUEST.COMPLETED", SENT("CASE_EVENT_UPPER")],
+      ["Http.Request.Completed", SENT("CASE_EVENT_MIXED")]
+    ];
+    for (const [event, s] of events) rejects({ ...C, event, route: s }, s, "UNREGISTERED_EVENT");
+    const lv = [
+      ["warn", 200],
+      ["error", 200],
+      ["info", 404],
+      ["info", 500],
+      ["warn", 500]
+    ] as const;
+    const NE: Record<string, unknown> = { ...C };
+    delete NE.error_code;
+    for (const [level, status] of lv) {
+      const s = SENT(`LEVEL_${status}_${level}`);
+      const base = status === 500 ? C : { ...NE, status_code: status };
+      rejects({ ...base, level }, s, "LEVEL_MISMATCH");
+    }
+    const errEvents = ["http.request.unhandled", "app.startup.failed", "logging.schema_rejected"];
+    for (const event of errEvents) {
+      for (const level of ["info", "warn", "debug"]) {
+        const s = SENT(`LEVEL_${event.replace(/\./g, "_")}_${level}`);
+        rejects({ ...VALID[event as LogEventName], level }, s, "LEVEL_MISMATCH");
+      }
+    }
+    const lvl = SENT("ILLEGAL_LEVEL");
+    rejects({ ...C, level: lvl }, lvl, "INVALID_LEVEL");
+    const tsBad = [
+      "2026-13-40T99:99:99.999Z",
+      "2026-02-03T04:05:06Z",
+      "2026-02-03T04:05:06.789+08:00"
+    ];
+    for (const timestamp of tsBad) rejects({ ...C, timestamp }, SENT("TS"), "INVALID_TIMESTAMP");
+    const ts = SENT("STAMP_SENTINEL");
+    rejects({ ...C, timestamp: ts }, ts, "INVALID_TIMESTAMP");
+    const routes =
+      "/health?probe= /products/abc/ https://evil.example/ /%2e%2e/ /health/ /health\u0007".split(
+        " "
+      );
+    for (let i = 0; i < routes.length; i += 1) {
+      const s = SENT(`ROUTE_${i}`);
+      const route = i === 4 ? `/health/${s}/` : `${routes[i] as string}${s}`;
+      rejects({ ...C, route }, s, i === 5 ? "CONTROL_CHARACTER" : "INVALID_ROUTE");
+    }
+    const badIds =
+      "123e4567-e89b-12d3-a456-426614174000 123e4567-e89b-42d3-c456-426614174000 123E4567-E89B-42D3-A456-426614174000 123e4567-e89b-42d3-a456-42661417400".split(
+        " "
+      );
+    badIds.push(`${ID}0`);
+    const ub = SENT("UUID_BAD");
+    for (const requestId of badIds) rejects({ ...C, request_id: requestId }, ub, "INVALID_ID");
+    const uuid = SENT("UUID_SENTINEL");
+    rejects({ ...C, request_id: uuid }, uuid, "INVALID_ID");
+    const corr = SENT("UUID_CORRELATION");
+    rejects({ ...C, correlation_id: corr }, corr, "INVALID_ID");
+    const codes: Array<[string, string]> = [
+      [SENT("CODE_FREE"), SENT("CODE_FREE")],
+      [`SELECT * FROM users WHERE token='${SENT("CODE_SQL")}'`, SENT("CODE_SQL")],
+      [`Error: ${SENT("CODE_ERROR")}`, SENT("CODE_ERROR")],
+      ["", SENT("CODE_EMPTY")],
+      ["TOTALLY_UNKNOWN_CODE", SENT("CODE_UNKNOWN")]
+    ];
+    for (const [error_code, s] of codes) rejects({ ...C, error_code }, s, "INVALID_ERROR_CODE");
+    for (const field of SF) {
+      for (let i = 0; i < CTRL.length; i += 1) {
+        const s = SENT(`CTRL_${field}_${i}`);
+        const value = `${String(C[field])}${CTRL[i]}${s}`;
+        rejects({ ...C, [field]: value }, s, "CONTROL_CHARACTER");
+      }
+      const long = SENT(`LONG_${field}`);
+      rejects({ ...C, [field]: `${long}${"a".repeat(129)}` }, long, "STRING_TOO_LONG");
+    }
+    const queries: Array<[string, string[]]> = [
+      [`/health?probe=${SENT("QUERY_PROBE")}`, [SENT("QUERY_PROBE")]],
+      [`/products/[slug]?probe=${SENT("QUERY_TEMPLATE")}`, [SENT("QUERY_TEMPLATE")]],
+      [
+        `/health?token=${SENT("QUERY_TOKEN")}&cookie=${SENT("QUERY_COOKIE")}`,
+        [SENT("QUERY_TOKEN"), SENT("QUERY_COOKIE")]
+      ]
+    ];
+    for (const [route, sentinels] of queries) {
+      const input = { ...C, route };
+      expect(validateLogEvent(input)).toEqual({ ok: false, code: "INVALID_ROUTE" });
+      const r = rejects(input, sentinels[0] as string);
+      for (const s of sentinels.slice(1)) expectFixedOnSink(r.lines, s);
+    }
+  });
+});
+describe("C2 getters, proxies and forged validator success", () => {
+  it("never invokes enumerable getters and never triggers a proxy get trap", () => {
+    for (const throwing of [false, true]) {
+      for (const field of ["event", "route", "status_code", "timestamp", "duration_ms"]) {
+        const s = SENT(`GETTER_${throwing ? "THROW" : "VALUE"}_${field}`);
+        const getter = vi.fn((): unknown => {
+          if (throwing) throw new Error(s);
+          return s;
+        });
+        const input: Record<string, unknown> = { ...C };
+        Object.defineProperty(input, field, { enumerable: true, configurable: true, get: getter });
+        rejects(input, s, "INVALID_FIELD_TYPE");
+        expect(getter).not.toHaveBeenCalled();
+      }
+    }
+    const g = SENT("PROXY_GET");
+    const get = vi.fn(() => g);
+    const rec = recordingSink("written");
+    runSink(rec, new Proxy({ ...C }, { get }), { ok: true, status: "written" }, CL);
+    expect(get).not.toHaveBeenCalled();
+    expect(CL).not.toContain(g);
+  });
+  it("absorbs throwing traps and revoked proxies into the fixed rejection", () => {
+    for (const trap of ["ownKeys", "getOwnPropertyDescriptor", "getPrototypeOf"]) {
+      const s = SENT(`PROXY_${trap}`);
+      const thrower = () => {
+        throw new Error(s);
+      };
+      const handler = { [trap]: thrower } as unknown as ProxyHandler<Record<string, unknown>>;
+      rejects(new Proxy({ ...C }, handler), s);
+    }
+    const rev = Proxy.revocable({ ...C }, {});
+    rev.revoke();
+    rejects(rev.proxy, SENT("PROXY_REVOKED"));
+  });
+  it("rejects hostile values from a forged first validation", async () => {
+    vi.resetModules();
+    const actual =
+      await vi.importActual<typeof import("../validate-log-event")>("../validate-log-event");
+    const s1 = SENT("FORGED_SENSITIVE");
+    const s2 = SENT("FORGED_EXTRA");
+    const s3 = SENT("FORGED_CONTROL");
+    const s4 = SENT("FORGED_SYMBOL");
+    const s5 = SENT("FORGED_GETTER");
+    const g = vi.fn(() => s5);
+    const gv: Record<string, unknown> = { ...F };
+    Object.defineProperty(gv, "component", { enumerable: true, configurable: true, get: g });
+    const hostile: Array<[string, unknown]> = [
+      [s1, { ...F, email: s1 }],
+      [s2, { ...F, extra: s2 }],
+      [s5, gv],
+      [s3, { ...F, component: `we\u0000${s3}` }],
+      [s4, { ...F, [Symbol("t407")]: s4 }]
+    ];
+    try {
+      for (const [sentinel, value] of hostile) {
+        let calls = 0;
+        const controlled = vi.fn((input: unknown) => {
+          calls += 1;
+          return calls === 1 ? { ok: true, value } : actual.validateLogEvent(input);
+        });
+        vi.resetModules();
+        vi.doMock("../validate-log-event", () => ({ validateLogEvent: controlled }));
+        const fresh = await import("../log-emitter");
+        const rec = recordingSink("written");
+        const emit = fresh.createLogEmitter({ sink: rec.sink });
+        expect(emit(value)).toEqual({ ok: false, status: "rejected", fallback: "written" });
+        wrote(rec, FIXED);
+        expectFixedOnSink(rec.lines, sentinel);
+        expect(calls).toBe(4);
+        expect(controlled.mock.calls[0]?.[0]).toBe(value);
+        expect(controlled.mock.calls[1]?.[0]).toEqual(FR);
+        expect(controlled.mock.calls[2]?.[0]).toEqual(FR);
+        expect(controlled.mock.calls[3]?.[0]).toEqual(FR);
+        expect(g).not.toHaveBeenCalled();
+      }
+    } finally {
+      vi.doUnmock("../validate-log-event");
+      vi.resetModules();
+      await import("../log-emitter");
     }
   });
 });
