@@ -75,12 +75,30 @@ describe("P1-1 production catalog and cart assembly", () => {
     env.NODE_ENV = "production";
     const memoryCatalog = getCatalogRepository();
     const memoryCart = getCartRepository();
+    const stdoutChunks: Buffer[] = [];
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(((
+      chunk: string | Uint8Array
+    ) => {
+      stdoutChunks.push(
+        typeof chunk === "string" ? Buffer.from(chunk, "utf8") : Buffer.from(chunk)
+      );
+      return true;
+    }) as never);
 
     await expect(register()).rejects.toThrow("DATABASE_URL is required at production startup");
     expect(getCatalogRepository()).toBe(memoryCatalog);
     expect(getCartRepository()).toBe(memoryCart);
     expect(getCatalogRepository()).toBeInstanceOf(InMemoryCatalogRepository);
     expect(getCartRepository()).toBeInstanceOf(InMemoryCartRepository);
+    const output = Buffer.concat(stdoutChunks).toString("utf8");
+    const lines = output.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(JSON.parse(lines[0] ?? "{}")).toMatchObject({
+      level: "error",
+      event: "app.startup.failed",
+      error_code: "APP_STARTUP_FAILED"
+    });
+    expect(stdout).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the in-memory catalog and cart with an explicit warning outside production", async () => {
