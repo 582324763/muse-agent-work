@@ -121,3 +121,54 @@ jobs:
           path: test-results/
           retention-days: 14
           if-no-files-found: ignore
+
+  pg16:
+    name: PostgreSQL 16 migrations and cart repository evidence
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lumora_pg16
+          POSTGRES_PASSWORD: lumora_pg16_loopback_only
+          POSTGRES_DB: lumora_pg16_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lumora_pg16 -d lumora_pg16_test" --health-interval 5s --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://lumora_pg16:lumora_pg16_loopback_only@127.0.0.1:5432/lumora_pg16_test
+      LUMORA_DB_ENV: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Verify PostgreSQL 16 server and psql client
+        run: |
+          server="$(psql "$DATABASE_URL" -X -A -t -c 'SHOW server_version;')"
+          client="$(psql --version)"
+          echo "PostgreSQL server=$server; client=$client"
+          [[ "$server" == 16.* ]] || { echo "::error::Expected PostgreSQL server 16.x, got '$server'"; exit 1; }
+          [[ "$client" == "psql (PostgreSQL) 16."* ]] || { echo "::error::Expected psql client 16.x, got '$client'"; exit 1; }
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify migrations, seed idempotency and negative contracts (two passes)
+        run: pnpm db:verify
+
+      - name: Run PG16 cart repository concurrency tests
+        run: pnpm --filter @lumora/db test:pg16
