@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENT_REGISTRY, LOG_EVENTS, type LogEventName } from "../log-schema";
 import { SENSITIVE_KEY_TERMS, isSensitiveKey } from "../log-schema";
@@ -273,6 +274,8 @@ const CFIELDS = [...SPEC.required, ...SPEC.optional];
 const SF = "timestamp level event request_id route http_method".split(" ");
 SF.push("error_code", "component", "correlation_id");
 const CTRL = ["\0", "\t", "\n", "\r", "\u007f", "\u0085", "\u009f", "\u2028", "\u2029"];
+const WF = { ok: false, status: "write_failed" };
+const RF = { ok: false, status: "rejected", fallback: "failed" };
 const FRS = `{"timestamp":"${TS}","level":"error","event":"logging.schema_rejected","error_code":"LOG_SCHEMA_REJECTED"}`;
 const FR = JSON.parse(FRS) as Record<string, unknown>;
 function wrote(rec: RecordingSink, line: string): void {
@@ -283,6 +286,22 @@ function wrote(rec: RecordingSink, line: string): void {
 function runSink(rec: RecordingSink, input: unknown, result: unknown, line: string): void {
   expect(emitterModule.createLogEmitter({ sink: rec.sink })(input)).toEqual(result);
   wrote(rec, line);
+}
+function stdoutRun(ret: unknown, input: unknown, result: unknown, line: string): void {
+  const spy = vi.spyOn(process.stdout, "write").mockImplementation((() => {
+    if (ret instanceof Error) throw ret;
+    return ret;
+  }) as never);
+  let got: unknown;
+  let calls: unknown[][] = [];
+  try {
+    got = emitterModule.emitLogEvent(input);
+    calls = spy.mock.calls.map((call) => [...call]);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(got).toEqual(result);
+  expect(calls).toEqual([[line, "utf8"]]);
 }
 describe("C2 rejection matrix", () => {
   it("rejects all adversarial inputs with exact codes and fixed output", () => {
@@ -519,5 +538,282 @@ describe("C2 getters, proxies and forged validator success", () => {
       vi.resetModules();
       await import("../log-emitter");
     }
+  });
+});
+describe("C2 tampering, fallback recursion and sink results", () => {
+  it("falls back to real stringify after a one-shot tamper and rejects", () => {
+    const json = CL.slice(0, -1);
+    const s = SENT("STRINGIFY");
+    const tampers: string[] = [`${json}\n`, json.replace('"GET"', '"GE\\T"')];
+    tampers.push(` ${json} `, json.replace('":"', '": "'));
+    for (const tampered of tampers) {
+      const rec = recordingSink("written");
+      const emit = emitterModule.createLogEmitter({ sink: rec.sink });
+      const spy = vi.spyOn(JSON, "stringify").mockImplementationOnce(() => tampered);
+      let result: emitterModule.LogEmitResult | undefined;
+      try {
+        result = emit(C);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(result).toEqual({ ok: false, status: "rejected", fallback: "written" });
+      wrote(rec, FIXED);
+      expectFixedOnSink(rec.lines, s);
+      expect(rec.lines[0]).not.toContain(tampered);
+      expect(rec.lines[0]).not.toContain(json);
+    }
+  });
+  it("returns not_attempted without recursion when the fixed rejection record is rejected", async () => {
+    vi.resetModules();
+    const actual =
+      await vi.importActual<typeof import("../validate-log-event")>("../validate-log-event");
+    const controlled = vi.fn((input: unknown) => {
+      const r = input as Record<string, unknown> | null;
+      if (r !== null && typeof r === "object" && r.event === "logging.schema_rejected")
+        return { ok: false, code: "INVALID_INPUT" };
+      return actual.validateLogEvent(input);
+    });
+    vi.doMock("../validate-log-event", () => ({ validateLogEvent: controlled }));
+    try {
+      const fresh = await import("../log-emitter");
+      const rec = recordingSink("written");
+      const result = fresh.createLogEmitter({ sink: rec.sink })({ bad: true });
+      expect(result).toEqual({ ok: false, status: "rejected", fallback: "not_attempted" });
+      expect(rec.write).not.toHaveBeenCalled();
+      expect(rec.lines).toEqual([]);
+      expect(controlled).toHaveBeenCalledTimes(2);
+      expect(controlled.mock.calls[0]?.[0]).toEqual({ bad: true });
+      expect(controlled.mock.calls[1]?.[0]).toEqual(FR);
+    } finally {
+      vi.doUnmock("../validate-log-event");
+      vi.resetModules();
+      await import("../log-emitter");
+    }
+  });
+  it("returns not_attempted when the fallback clock or serialization fails", () => {
+    const rec = recordingSink("written");
+    const emit = emitterModule.createLogEmitter({ sink: rec.sink });
+    const clock = vi.spyOn(Date.prototype, "toISOString").mockImplementation(() => {
+      throw new Error(SENT("CLOCK"));
+    });
+    let result: emitterModule.LogEmitResult | undefined;
+    try {
+      result = emit({ bad: true });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(result).toEqual({ ok: false, status: "rejected", fallback: "not_attempted" });
+    expect(rec.write).not.toHaveBeenCalled();
+    const variants: Array<() => unknown> = [
+      () => {
+        throw new Error(SENT("FS"));
+      },
+      () => 123,
+      () => "a\\b",
+      () => "  {}  "
+    ];
+    for (const make of variants) {
+      const r = recordingSink("written");
+      const e = emitterModule.createLogEmitter({ sink: r.sink });
+      const spy = vi.spyOn(JSON, "stringify").mockImplementationOnce(() => make() as string);
+      let res: emitterModule.LogEmitResult | undefined;
+      try {
+        res = e({ bad: true });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(res).toEqual({ ok: false, status: "rejected", fallback: "not_attempted" });
+      expect(r.write).not.toHaveBeenCalled();
+    }
+  });
+  it("maps injected sink results exactly once for valid and rejected input", () => {
+    const bad = { bad: true };
+    const thenFn = vi.fn();
+    const thenGetter = vi.fn(() => thenFn);
+    const thenable = Object.defineProperty({}, "then", { get: thenGetter });
+    const pending = new Promise<string>(() => undefined);
+    const rejected = Promise.reject(new Error(SENT("REJECTED_PROMISE")));
+    rejected.catch(() => undefined);
+    for (const ret of ["written", "backpressured"] as const) {
+      runSink(recordingSink(ret), C, { ok: true, status: ret }, CL);
+      runSink(recordingSink(ret), bad, { ok: false, status: "rejected", fallback: ret }, FIXED);
+    }
+    const bv: unknown[] = [undefined, null, true, false, 0, 1, "", "bogus"];
+    bv.push({}, [], Symbol("t407"), pending, Promise.resolve("written"), thenable, rejected);
+    for (const v of bv) runSink(recordingSink(v), C, WF, CL);
+    const fv: unknown[] = ["failed", new Error(SENT("SINK_ERROR")), undefined, null, true, false];
+    fv.push(0, 1, "", "bogus", {}, []);
+    fv.push(Symbol("t407"), pending, Promise.resolve("written"), thenable, rejected);
+    for (const v of fv) runSink(recordingSink(v), C, WF, CL);
+    for (const v of fv) runSink(recordingSink(v), bad, RF, FIXED);
+    runSink(recordingSink(SENT("SINK_THROW_STRING"), true), C, WF, CL);
+    runSink(recordingSink(SENT("SINK_THROW_STRING"), true), bad, RF, FIXED);
+    expect(thenGetter).not.toHaveBeenCalled();
+    expect(thenFn).not.toHaveBeenCalled();
+  });
+  it("maps stdout results and keeps backpressure synchronous without listeners or timers", () => {
+    const bad = { bad: true };
+    const bv: unknown[] = [undefined, null, 0, 1, "true", "false", {}, []];
+    bv.push(Symbol("t407"));
+    stdoutRun(true, C, { ok: true, status: "written" }, CL);
+    stdoutRun(false, C, { ok: true, status: "backpressured" }, CL);
+    for (const v of bv) stdoutRun(v, C, WF, CL);
+    stdoutRun(true, bad, { ok: false, status: "rejected", fallback: "written" }, FIXED);
+    stdoutRun(false, bad, { ok: false, status: "rejected", fallback: "backpressured" }, FIXED);
+    for (const v of bv) stdoutRun(v, bad, RF, FIXED);
+    stdoutRun(new Error(SENT("STDOUT_THROW")), C, WF, CL);
+    stdoutRun(new Error(SENT("STDOUT_FB_THROW")), bad, RF, FIXED);
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((() => false) as never);
+    const on = vi.spyOn(process.stdout, "on");
+    const once = vi.spyOn(process.stdout, "once");
+    const add = vi.spyOn(process.stdout, "addListener");
+    const pre = vi.spyOn(process.stdout, "prependListener");
+    const drain = process.stdout.listenerCount("drain");
+    const timers = vi.getTimerCount();
+    let results: emitterModule.LogEmitResult[] = [];
+    let calls: unknown[][] = [];
+    let counts: number[] = [];
+    try {
+      results = [emitterModule.emitLogEvent(C), emitterModule.emitLogEvent(C)];
+      calls = write.mock.calls.map((call) => [...call]);
+      counts = [on, once, add, pre].map((s) => s.mock.calls.length);
+    } finally {
+      for (const s of [write, on, once, add, pre]) s.mockRestore();
+    }
+    expect(results).toEqual([
+      { ok: true, status: "backpressured" },
+      { ok: true, status: "backpressured" }
+    ]);
+    expect(calls).toEqual([
+      [CL, "utf8"],
+      [CL, "utf8"]
+    ]);
+    expect(counts).toEqual([0, 0, 0, 0]);
+    expect(process.stdout.listenerCount("drain")).toBe(drain);
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+});
+describe("C2 static and runtime isolation", () => {
+  it("forbids console, stderr, network, dynamic loading and external globals in production sources", () => {
+    const emitter = readFileSync(new URL("../log-emitter.ts", import.meta.url), "utf8");
+    const sink = readFileSync(new URL("../stdout-log-sink.ts", import.meta.url), "utf8");
+    const forbidden: RegExp[] = [/console/, /stderr/, /crypto/];
+    forbidden.push(/import\s*\(/, /\brequire\s*\(/, /export\s+default/);
+    forbidden.push(/\b(?:http|https|http2|net|tls|dgram|dns|undici)\b/);
+    forbidden.push(
+      /\b(?:globalThis|window|document|navigator|self|Deno|Bun|fetch|WebSocket|XMLHttpRequest|EventSource)\b/
+    );
+    for (const source of [emitter, sink])
+      for (const re of forbidden) expect(source).not.toMatch(re);
+    const imports = [...emitter.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
+    expect(imports).toEqual(["./log-schema", "./stdout-log-sink", "./validate-log-event"]);
+    expect(sink).not.toMatch(/\bimport\b/);
+    expect(emitter).not.toMatch(/\bprocess\b/);
+    expect(sink).toContain('process.stdout.write(line, "utf8")');
+    expect(sink.replace('process.stdout.write(line, "utf8")', "")).not.toMatch(/\bprocess\b/);
+  });
+  it("never calls network globals or core network modules during representative paths", async () => {
+    const modules = ["node:http", "node:https", "node:http2", "node:net", "node:tls"];
+    modules.push("node:dgram", "node:dns", "node:dns/promises", "undici");
+    modules.push("http", "https", "http2", "net", "tls", "dgram", "dns", "dns/promises");
+    const netCalls: Record<string, number> = {};
+    const makeNet = (name: string): unknown => {
+      const bump = () => {
+        netCalls[name] = (netCalls[name] ?? 0) + 1;
+      };
+      return new Proxy(vi.fn(), {
+        get: (t, prop) => (prop in t ? Reflect.get(t, prop) : makeNet(name)),
+        apply: () => {
+          bump();
+          return makeNet(name);
+        },
+        construct: () => {
+          bump();
+          return makeNet(name) as object;
+        }
+      });
+    };
+    const namespace = (name: string): object =>
+      new Proxy({}, { get: (_t, prop) => (prop === "__esModule" ? false : makeNet(name)) });
+    const blocked = vi.fn(() => {
+      throw new Error("network blocked");
+    });
+    vi.stubGlobal("fetch", blocked);
+    vi.stubGlobal("WebSocket", blocked);
+    vi.stubGlobal("XMLHttpRequest", blocked);
+    for (const name of modules) vi.doMock(name, () => namespace(name));
+    vi.resetModules();
+    try {
+      const fresh = await import("../log-emitter");
+      const rec = recordingSink("written");
+      const emit = fresh.createLogEmitter({ sink: rec.sink });
+      expect(emit(C)).toEqual({ ok: true, status: "written" });
+      expect(emit({ bad: true })).toEqual({ ok: false, status: "rejected", fallback: "written" });
+      const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => {
+        throw new Error("stdout blocked");
+      });
+      try {
+        expect(fresh.emitLogEvent(C)).toEqual(WF);
+        expect(fresh.emitLogEvent({ bad: true })).toEqual(RF);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(blocked).not.toHaveBeenCalled();
+      expect(netCalls).toEqual({});
+    } finally {
+      for (const name of modules) vi.doUnmock(name);
+      vi.unstubAllGlobals();
+      vi.resetModules();
+      await import("../log-emitter");
+    }
+  });
+  it("keeps /health isolated from emitter stdout failures and diagnostics", async () => {
+    const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => {
+      throw new Error(SENT("HEALTH"));
+    });
+    try {
+      expect(emitterModule.emitLogEvent(C)).toEqual(WF);
+      expect(emitterModule.emitLogEvent({ bad: true })).toEqual(RF);
+      expect(spy.mock.calls).toHaveLength(2);
+      const { GET: healthGet } = await import("../../../app/health/route");
+      const response = await healthGet();
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe('{"status":"ok"}');
+      expect(response.headers.get("content-type")).toBe("application/json");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(spy.mock.calls).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("hits INVALID_STATUS_CODE and INVALID_DURATION_MS before later fields", () => {
+    const base = {
+      timestamp: TS,
+      level: "error",
+      event: "http.request.completed",
+      request_id: ID,
+      route: "/health",
+      http_method: "GET",
+      status_code: 999,
+      duration_ms: 1
+    };
+    const s1 = SENT("STATUS");
+    const i1 = { ...base, error_code: s1 };
+    expect(validateLogEvent(i1)).toEqual({ ok: false, code: "INVALID_STATUS_CODE" });
+    expectRejectedFixed(i1, s1);
+    const s2 = SENT("DURATION_INF");
+    const i2 = {
+      ...base,
+      level: "info",
+      status_code: 200,
+      duration_ms: Infinity,
+      correlation_id: s2
+    };
+    expect(validateLogEvent(i2)).toEqual({ ok: false, code: "INVALID_DURATION_MS" });
+    expectRejectedFixed(i2, s2);
+    const s3 = SENT("DURATION_NEG");
+    const i3 = { ...base, level: "info", status_code: 200, duration_ms: -1, correlation_id: s3 };
+    expect(validateLogEvent(i3)).toEqual({ ok: false, code: "INVALID_DURATION_MS" });
+    expectRejectedFixed(i3, s3);
   });
 });
