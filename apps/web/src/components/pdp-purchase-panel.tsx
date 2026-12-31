@@ -149,67 +149,69 @@ export function PdpPurchasePanel({ variants }: { variants: readonly PdpVariant[]
         </div>
       </fieldset>
 
-      <div className="pdp-buy-row">
-        <div className="pdp-quantity" role="group" aria-label={t("pdp.quantity.groupLabel")}>
-          <button
-            type="button"
-            className="pdp-quantity__button"
-            aria-label={t("pdp.quantity.decrease")}
-            aria-disabled={!inStock || safeQuantity <= 1 || undefined}
-            onClick={() => adjustQuantity(-1)}
-          >
-            −
-          </button>
-          <input
-            type="number"
-            className="pdp-quantity__input lumora-numeric"
-            aria-label={t("pdp.quantity.label")}
-            inputMode="numeric"
-            min={1}
-            max={Math.max(maxQuantity, 1)}
-            value={safeQuantity}
+      <div className="pdp-buy-bar">
+        <div className="pdp-buy-row">
+          <div className="pdp-quantity" role="group" aria-label={t("pdp.quantity.groupLabel")}>
+            <button
+              type="button"
+              className="pdp-quantity__button"
+              aria-label={t("pdp.quantity.decrease")}
+              aria-disabled={!inStock || safeQuantity <= 1 || undefined}
+              onClick={() => adjustQuantity(-1)}
+            >
+              −
+            </button>
+            <input
+              type="number"
+              className="pdp-quantity__input lumora-numeric"
+              aria-label={t("pdp.quantity.label")}
+              inputMode="numeric"
+              min={1}
+              max={Math.max(maxQuantity, 1)}
+              value={safeQuantity}
+              disabled={!inStock}
+              onChange={onQuantityInput}
+            />
+            <button
+              type="button"
+              className="pdp-quantity__button"
+              aria-label={t("pdp.quantity.increase")}
+              aria-disabled={!inStock || safeQuantity >= maxQuantity || undefined}
+              onClick={() => adjustQuantity(1)}
+            >
+              +
+            </button>
+          </div>
+          {/* Keep the button focusable while busy: native disabled on the focused CTA drops keyboard focus. */}
+          <Button
+            variant="primary"
+            size="lg"
             disabled={!inStock}
-            onChange={onQuantityInput}
-          />
-          <button
-            type="button"
-            className="pdp-quantity__button"
-            aria-label={t("pdp.quantity.increase")}
-            aria-disabled={!inStock || safeQuantity >= maxQuantity || undefined}
-            onClick={() => adjustQuantity(1)}
+            aria-busy={isAdding || undefined}
+            aria-describedby="pdp-cart-pending"
+            data-pdp-add-to-cart
+            data-pdp-adding={isAdding ? "true" : undefined}
+            onClick={() => void handleAddToCart()}
           >
-            +
-          </button>
+            {isAdding && <span className="lumora-btn__spinner" aria-hidden="true" />}
+            {t("pdp.cart.addLabel")}
+          </Button>
         </div>
-        {/* Keep the button focusable while busy: native disabled on the focused CTA drops keyboard focus. */}
-        <Button
-          variant="primary"
-          size="lg"
-          disabled={!inStock}
-          aria-busy={isAdding || undefined}
-          aria-describedby="pdp-cart-pending"
-          data-pdp-add-to-cart
-          data-pdp-adding={isAdding ? "true" : undefined}
-          onClick={() => void handleAddToCart()}
-        >
-          {isAdding && <span className="lumora-btn__spinner" aria-hidden="true" />}
-          {t("pdp.cart.addLabel")}
-        </Button>
+        {addStatus.kind === "success" && addStatus.message && (
+          <p className="lumora-text-sm pdp-cart-status" role="status" aria-live="polite">
+            {addStatus.message}
+          </p>
+        )}
+        {addStatus.kind === "error" && addStatus.message && (
+          <p className="lumora-text-sm pdp-cart-status--error" role="alert">
+            {addStatus.message}
+          </p>
+        )}
       </div>
 
       <p id="pdp-cart-pending" className="lumora-text-sm pdp-cart-note">
         {t("cart.pdp.note")}
       </p>
-      {addStatus.kind === "success" && addStatus.message && (
-        <p className="lumora-text-sm pdp-cart-status" role="status" aria-live="polite">
-          {addStatus.message}
-        </p>
-      )}
-      {addStatus.kind === "error" && addStatus.message && (
-        <p className="lumora-text-sm pdp-cart-status--error" role="alert">
-          {addStatus.message}
-        </p>
-      )}
       <p className="lumora-text-sm pdp-checkout-note">{t("pdp.checkoutNote")}</p>
     </div>
   );
