@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { t } from "../../../../components/home-i18n";
 import { CartView } from "../../../../components/cart-view";
+import { observePageRender } from "../../../../lib/observability/page-lifecycle";
 
 /** Cart data comes from the T104 /api/cart service on the client; page shell is dynamic. */
 export const dynamic = "force-dynamic";
@@ -11,6 +12,10 @@ export const metadata: Metadata = {
   description: t("cart.metadata.description")
 };
 
-export default async function CartPage() {
+async function CartPageContent() {
   return <CartView />;
+}
+
+export default function CartPage() {
+  return observePageRender("/[locale]/cart", () => CartPageContent());
 }
