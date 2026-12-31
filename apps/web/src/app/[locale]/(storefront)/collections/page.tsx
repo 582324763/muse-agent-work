@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { t } from "../../../../components/home-i18n";
 import { loadPlpCatalogData } from "../../../../components/plp-catalog-data";
 import { PlpView } from "../../../../components/plp-view";
+import { observePageRender } from "../../../../lib/observability/page-lifecycle";
 
 /** Live catalog reads via @lumora/core/server registry (same as /api/products and /api/categories). */
 export const dynamic = "force-dynamic";
@@ -14,11 +15,15 @@ export const metadata: Metadata = {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-export default async function AllCollectionsPage({
+async function AllCollectionsPageContent({
   searchParams
 }: {
   searchParams: Promise<SearchParams>;
 }) {
   const data = await loadPlpCatalogData({ params: await searchParams });
   return <PlpView data={data} />;
+}
+
+export default function AllCollectionsPage(props: { searchParams: Promise<SearchParams> }) {
+  return observePageRender("/[locale]/collections", () => AllCollectionsPageContent(props));
 }

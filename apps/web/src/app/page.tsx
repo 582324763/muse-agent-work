@@ -1,9 +1,10 @@
 import type { CurrencyCode } from "@lumora/core/contracts";
 import { PUBLIC_ENV_KEYS } from "@lumora/config";
+import { observePageRender } from "../lib/observability/page-lifecycle";
 
 const SETTLEMENT_CURRENCY: CurrencyCode = "USD";
 
-export default function HomePage() {
+function HomePageContent() {
   return (
     <main className="p-8">
       <h1 className="text-xl font-semibold">Lumora Web Placeholder</h1>
@@ -12,4 +13,8 @@ export default function HomePage() {
       <p>Public config keys: {PUBLIC_ENV_KEYS.length}</p>
     </main>
   );
+}
+
+export default function HomePage() {
+  return observePageRender("/", () => HomePageContent());
 }

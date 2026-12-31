@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { loadHomeCatalogData } from "../../../components/home-catalog-data";
 import { t } from "../../../components/home-i18n";
 import { HomeView } from "../../../components/home-view";
+import { observePageRender } from "../../../lib/observability/page-lifecycle";
 
 // Live catalog reads via @lumora/core/server registry (in-memory or DB-backed by instrumentation).
 export const dynamic = "force-dynamic";
@@ -12,7 +13,11 @@ export const metadata: Metadata = {
   description: t("home.metadata.description")
 };
 
-export default async function StorefrontHomePage() {
+async function StorefrontHomePageContent() {
   const data = await loadHomeCatalogData();
   return <HomeView data={data} />;
+}
+
+export default function StorefrontHomePage() {
+  return observePageRender("/[locale]", () => StorefrontHomePageContent());
 }
