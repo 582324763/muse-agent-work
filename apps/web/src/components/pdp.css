@@ -263,6 +263,11 @@ section.pdp-section {
   color: var(--color-brand-primary-hover);
 }
 
+/* Desktop keeps the original flex flow: the <=767px buy bar wrapper is layout-transparent. */
+.pdp-buy-bar {
+  display: contents;
+}
+
 .pdp-buy-row {
   display: flex;
   align-items: center;
@@ -411,6 +416,29 @@ section.pdp-section {
     margin-bottom: 0;
   }
 
+  .pdp-breadcrumb__list {
+    flex-wrap: nowrap;
+  }
+
+  .pdp-breadcrumb__list li {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .pdp-breadcrumb__list li:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: normal;
+  }
+
+  .pdp-breadcrumb__list li:last-child > [aria-current="page"] {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .pdp-layout {
     gap: var(--space-2);
   }
@@ -424,8 +452,33 @@ section.pdp-section {
   }
 
   .pdp-purchase__controls {
+    display: contents;
+  }
+
+  /* display: contents keeps the sticky bar a direct flex child of .pdp-purchase, whose box spans the long title/description. */
+  .pdp-buy-bar {
+    position: sticky;
+    bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-2);
-    margin-top: 0;
+    padding: var(--space-2);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* Keep keyboard-focused purchase controls clear of the sticky buy bar. */
+  .pdp-purchase__controls .pdp-variant,
+  .pdp-purchase__controls .pdp-variant__input,
+  .pdp-purchase__controls .pdp-quantity__button,
+  .pdp-purchase__controls .pdp-quantity__input,
+  .pdp-purchase__controls .pdp-buy-row .lumora-btn {
+    scroll-margin-bottom: calc(
+      var(--control-height-lg) + var(--space-12) + var(--space-16) + env(safe-area-inset-bottom)
+    );
   }
 
   .pdp-variants__legend {
